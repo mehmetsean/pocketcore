@@ -3,12 +3,12 @@
 Repository and crate name: pocketcore (crates.io and PyPI availability is not yet checked, and neither is the repo path mehmetsean/pocketcore; do both in PR 0). Fallback name: dotmatrixcore. The name carries no console trademark. Check: `cargo search pocketcore` finds nothing.
 
 ## Problem
-Hiring managers for systems, embedded and performance roles ask for proof of low-level skill: timing, memory maps, graphics, tests against a public standard. A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a bounded way to show it, because public test ROMs give a pass or fail anyone can run. Free emulators (SameBoy, mGBA, Gambatte, Delta) already serve players, so pocketcore does not compete on features. It competes on being readable, typed, tested without ROMs in the repo, and measured. Check: open `docs/results.md` and rerun `scripts/run_suites.sh` against your own copy of the test ROMs.
+A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a bounded way to practice low-level work: timing, memory maps, graphics and tests against a public standard, because public test ROMs give a pass or fail anyone can run. Free emulators (SameBoy, mGBA, Gambatte, Delta) already serve players, so pocketcore does not compete on features. It aims to be readable, typed, tested without ROMs in the repo, and measured. Check: open `docs/results.md` and rerun `scripts/run_suites.sh` against your own copy of the test ROMs.
 
 ## User and buyer
-- Reader: a hiring manager or senior engineer who spends two minutes on the repo, then maybe an hour on one module. Wants a short README, a pass table, CI badge, clean module boundaries and honest limits.
+- Reader: a senior engineer who spends two minutes on the repo, then maybe an hour on one module. Wants a short README, a pass table, CI badge, clean module boundaries and honest limits.
 - Secondary: a developer who wants a small, documented core to study.
-- Payer: none expected. See money path.
+- Commercial use needs a paid license, see LICENSE.
 
 ## Stack choice
 Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was rejected: ARC and exclusivity checks in the hot loop, macOS-only CI, weaker systems signal. A 1-day spike in PR 0 runs a hand-written program headless to confirm the plan.
@@ -91,6 +91,3 @@ README and demo footer: "Not affiliated with or endorsed by Nintendo. Trademarks
 
 ## Honest limits
 Will not pass every Mooneye test; the results table shows each pass and fail with the reason. Not as accurate as SameBoy or Gambatte. Audio accuracy is approximate in v0.1. Speed numbers come from one machine. Hiring fit is for systems and performance roles, not BI or decision science (research score 60 of 100, conditional GO).
-
-## Money path
-Direct revenue is weak: free competitors are strong. Realistic paths: (a) portfolio value; (b) consulting on performance work and test-harness design; (c) a technical write-up. A paid Mac app at USD 2 to 5 is a possible later step, needing Mehmet's Apple Developer account (USD 99 a year) and a legal check on trademark wording. A commercial source license for teams, if asked: USD 500 to 3,000 flat per product. No demand is verified. Do not plan on revenue.
