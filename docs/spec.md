@@ -1,9 +1,9 @@
 # pocketcore spec (v0.1)
 
-Repository and crate name: pocketcore (crates.io and PyPI availability is not yet checked, and neither is the repo path mehmetsean/pocketcore; do both in PR 0). Fallback name: dotmatrixcore. The name carries no console trademark. Check: `cargo search pocketcore` finds nothing.
+Crate name: pocketcore. Fallback name: dotmatrixcore. Before merge, run `cargo search pocketcore` and write the result here. Result on 2026-11-19: `cargo search pocketcore` and `cargo search dotmatrixcore` both returned no crates, so both names are free on crates.io.
 
 ## Problem
-A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a bounded way to practice low-level work: timing, memory maps, graphics and tests against a public standard, because public test ROMs give a pass or fail anyone can run. Free emulators (SameBoy, mGBA, Gambatte, Delta) already serve players, so pocketcore does not compete on features. It aims to be readable, typed, tested without ROMs in the repo, and measured. Check: open `docs/results.md` and rerun `scripts/run_suites.sh` against your own copy of the test ROMs.
+A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a bounded way to practice low-level work: timing, memory maps, graphics and tests against a public standard, because public test ROMs give a pass or fail anyone can run. Free emulators (SameBoy, mGBA, Gambatte, Delta) already serve players, so pocketcore does not compete on features. It aims to be readable, typed, tested without ROMs in the repo, and measured. Planned check (PR 14): open `docs/results.md` and rerun `scripts/run_suites.sh` against your own copy of the test ROMs.
 
 ## User and buyer
 - Reader: a senior engineer who spends two minutes on the repo, then maybe an hour on one module. Wants a short README, a pass table, CI badge, clean module boundaries and honest limits.
@@ -11,7 +11,7 @@ A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a boun
 - Commercial use needs a paid license, see LICENSE.
 
 ## Stack choice
-Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was rejected: ARC and exclusivity checks in the hot loop, macOS-only CI, weaker systems signal. A 1-day spike in PR 0 runs a hand-written program headless to confirm the plan.
+Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was rejected: ARC and exclusivity checks in the hot loop, macOS-only CI. A 1-day spike in PR 0 runs a hand-written program headless to confirm the plan.
 
 ## MVP scope (in this order)
 1. Headless core crate `pocketcore-core`: SM83 CPU (all 245 base and 256 CB opcodes, interrupts, HALT, the HALT bug, EI delay), memory bus with OAM DMA, timers (DIV, TIMA, falling-edge behavior), joypad, serial stub, post-boot register state set directly (no boot ROM, no logo bitmap).
@@ -42,7 +42,7 @@ Per M-cycle cost is O(1) for CPU, bus, timers and DMA, O(1) amortized for PPU do
 - Result goes to docs/benchmark.md with CPU model, rustc version and command. No timing limits in CI; CI only checks that the bench builds. README quotes only numbers produced by the script.
 
 ## Test plan (ROM-free repo)
-Policy: no ROM, boot ROM or test ROM bytes are committed. Mooneye is MIT and dmg-acid2 shows MIT on GitHub, but licenses for cgb-acid2 and Blargg ROMs are unverified, so none are bundled. THIRD_PARTY_NOTICES.md lists them as external, user-supplied.
+Policy: no ROM, boot ROM or test ROM bytes are committed. No test ROM is bundled. Each suite's license is checked and recorded in THIRD_PARTY_NOTICES.md before any of its ROMs are named as supported. THIRD_PARTY_NOTICES.md lists them as external, user-supplied.
 - Hand-written instruction vectors: JSON-like Rust tables of (initial state, bytes, expected registers, flags, memory writes, cycles) for every opcode, written by hand from the public Pan Docs behavior. Not copied from any third-party vector set.
 - Property tests (proptest): no panic for any 64 KB random memory image run for 10,000 steps; INC then DEC restores a register and the right flags; ADD then SUB round trip on A; PUSH then POP round trip; DAA matches a slow reference for all A, flag inputs; snapshot then restore then run equals running straight through (determinism); same seed bytes give identical framebuffer hashes; cartridge bank wrap-around for every MBC and ROM size; save RAM round trip; PPU never writes outside the 160x144 buffer; timer falling-edge model equals a naive bit-level model.
 - Unit tests: header checksum and size validation (reject bad input with typed errors), MBC1 mode switch, MBC3 RTC latch, MBC5 9-bit bank, interrupt priority, HALT bug, OAM DMA bus blocking, STAT blocking quirk, CGB palette auto-increment.
@@ -84,10 +84,10 @@ Static page in `site/`, wasm build of the core with a canvas, keyboard and touch
 10. Web frontend first; native Mac app deferred.
 
 ## License
-All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of prompts/LICENSE_TEMPLATE.txt with the creation year. Cargo metadata: `license-file = "LICENSE"`, no OSI license field, `publish = false` until Mehmet decides on crates.io. README License section with the standard text and the LinkedIn link. No GPL or other copyleft code copied or linked; reference only public documentation (Pan Docs and similar) and note it in THIRD_PARTY_NOTICES.md with each dependency's own license. cargo-deny blocks copyleft dependencies. Outside code contributions are not accepted; bug reports by issue are fine.
+All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of prompts/LICENSE_TEMPLATE.txt with the creation year. Cargo metadata: `license = "LicenseRef-Proprietary"` and `license-file = "LICENSE"`, `publish = false` until Mehmet decides on crates.io. README License section with the standard text and the LinkedIn link. No GPL or other copyleft code copied or linked; reference only public documentation (Pan Docs and similar) and note it in THIRD_PARTY_NOTICES.md with each dependency's own license. cargo-deny blocks copyleft dependencies. Outside code contributions are not accepted; bug reports by issue are fine.
 
 ## Liability
-README and demo footer: "Not affiliated with or endorsed by Nintendo. Trademarks belong to their owners. No ROMs, boot ROMs or firmware are included or downloaded; use only software you own or that is freely licensed. Provided as is, no warranty." Technical docs say "DMG and CGB hardware". No console names, logos, logo bitmaps or boot code in the name, icon, art or store text. Test ROM licenses recorded in THIRD_PARTY_NOTICES.md; unverified ones stay external. No App Store claim is made; Apple's guideline 4.7 reading is unconfirmed (see research file).
+README and demo footer: "Not affiliated with or endorsed by Nintendo. Trademarks belong to their owners. No ROMs, boot ROMs or firmware are included or downloaded; use only software you own or that is freely licensed. Provided as is, no warranty." Technical docs say "DMG and CGB hardware". No console names, logos, logo bitmaps or boot code in the name, icon, art or store text. Test ROM licenses recorded in THIRD_PARTY_NOTICES.md; unverified ones stay external.
 
 ## Honest limits
-Will not pass every Mooneye test; the results table shows each pass and fail with the reason. Not as accurate as SameBoy or Gambatte. Audio accuracy is approximate in v0.1. Speed numbers come from one machine. Hiring fit is for systems and performance roles, not BI or decision science (research score 60 of 100, conditional GO).
+Will not pass every Mooneye test; the results table shows each pass and fail with the reason. Not as accurate as SameBoy or Gambatte. Audio accuracy is approximate in v0.1. Speed numbers come from one machine.

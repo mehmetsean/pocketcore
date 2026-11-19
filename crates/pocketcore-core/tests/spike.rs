@@ -26,3 +26,11 @@ fn step_limit_stops_a_nop_run() {
     assert_eq!(cpu.run(10), 10);
     assert!(!cpu.halted);
 }
+
+#[test]
+fn unknown_opcode_halts() {
+    let mut cpu = Cpu::new(&[0xFF, 0x3E, 0x05]);
+    assert_eq!(cpu.run(10), 1);
+    assert!(cpu.halted);
+    assert_eq!(cpu.a, 0);
+}

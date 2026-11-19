@@ -15,7 +15,7 @@ cargo run -p pocketcore-cli
 The spike test runs a 9 byte program written in `crates/pocketcore-core/tests/spike.rs` and checks the result.
 
 ## Honest limits
-- Only six opcodes work today. Nothing else is built yet.
+- Only six opcodes are implemented. Any other opcode byte halts the spike CPU without an error, so a wrong program looks like a clean HALT.
 - It will not pass every public timing test, and it will not match the best free emulators for accuracy. Results will be listed per test in `docs/results.md` once they exist.
 - Not published to crates.io.
 

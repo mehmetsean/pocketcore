@@ -5,6 +5,7 @@ members = ["crates/pocketcore-core", "crates/pocketcore-cli"]
 [workspace.package]
 version = "0.0.1"
 edition = "2021"
+license = "LicenseRef-Proprietary"
 license-file = "LICENSE"
 publish = false
 authors = ["Mehmet Tuzunkan"]
