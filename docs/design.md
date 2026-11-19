@@ -22,4 +22,7 @@ PR 0 contained a spike: a six opcode `Cpu` on a flat 64 KB memory, with a test t
 Spike step is O(1). Real costs are in the spec.
 
 ## PR 1 (CPU base)
-`Bus` trait with `read`, `write` and `idle`, each one M-cycle. `Cpu::step(&mut bus)` returns M-cycles used. `RamBus` is flat memory for tests. Vectors in `tests/vectors.rs` check registers, memory writes and cycles per opcode. Control flow, stack, CB and DAA come next.
+`Bus` trait with `read`, `write` and `idle`, each one M-cycle. `Cpu::step(&mut bus)` returns M-cycles used. `RamBus` is flat memory for tests. Vectors in `tests/vectors.rs` (80 vectors) check registers, memory writes and cycles for chosen opcodes. A sweep test checks all 63 LD r,r opcodes. Control flow, stack, CB and DAA come next.
+
+## Complexity
+Step is O(1) per instruction. Run is O(max steps).

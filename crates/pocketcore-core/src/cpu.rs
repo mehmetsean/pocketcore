@@ -1,19 +1,19 @@
 use crate::bus::Bus;
 use crate::regs::{Regs, FLAG_C, FLAG_H, FLAG_N, FLAG_Z};
 
-/// SM83 CPU. Load, store and ALU opcodes so far.
+/// SM83 CPU.
 #[derive(Clone, Debug, Default)]
 pub struct Cpu {
     /// Registers.
     pub regs: Regs,
-    /// Set by HALT and by opcodes not built yet.
+    /// Halt flag.
     pub halted: bool,
-    /// Total M-cycles run.
+    /// M-cycles.
     pub m_cycles: u64,
 }
 
 impl Cpu {
-    /// Registers at zero.
+    /// New CPU.
     pub fn new() -> Cpu {
         Cpu::default()
     }
@@ -45,7 +45,7 @@ impl Cpu {
         u16::from_le_bytes([lo, hi])
     }
 
-    // index 0..7 is B C D E H L (HL) A
+    // reg index
     fn get_r(&mut self, bus: &mut impl Bus, i: u8) -> u8 {
         let r = &self.regs;
         match i {
@@ -80,7 +80,7 @@ impl Cpu {
         }
     }
 
-    // index 0..3 is BC DE HL SP
+    // pair index
     fn get_rr(&self, i: u8) -> u16 {
         match i {
             0 => self.regs.bc(),
@@ -165,7 +165,7 @@ impl Cpu {
         sp.wrapping_add(e as i8 as u16)
     }
 
-    /// Run one instruction. Returns M-cycles used.
+    /// One step.
     pub fn step(&mut self, bus: &mut impl Bus) -> u32 {
         let start = self.m_cycles;
         let op = self.fetch(bus);
@@ -307,7 +307,7 @@ impl Cpu {
         (self.m_cycles - start) as u32
     }
 
-    /// Run until halt or the step limit. Returns steps used.
+    /// Run steps.
     pub fn run(&mut self, bus: &mut impl Bus, max_steps: u32) -> u32 {
         let mut steps = 0;
         while !self.halted && steps < max_steps {

@@ -1,28 +1,28 @@
-/// Memory bus seen by the CPU.
+/// Memory bus.
 pub trait Bus {
-    /// Read one byte. Costs one M-cycle.
+    /// Read byte.
     fn read(&mut self, addr: u16) -> u8;
-    /// Write one byte. Costs one M-cycle.
+    /// Write byte.
     fn write(&mut self, addr: u16, value: u8);
-    /// One M-cycle with no access.
+    /// Idle cycle.
     fn idle(&mut self) {}
 }
 
-/// Flat 64 KB memory for tests and tools.
+/// Flat memory.
 pub struct RamBus {
-    /// All 65536 bytes.
+    /// Bytes.
     pub mem: Vec<u8>,
 }
 
 impl RamBus {
-    /// Zeroed memory.
+    /// Empty.
     pub fn new() -> RamBus {
         RamBus {
             mem: vec![0; 0x10000],
         }
     }
 
-    /// Copy bytes to an address, wrapping at 64 KB.
+    /// Copy bytes.
     pub fn load(&mut self, addr: u16, bytes: &[u8]) {
         for (i, b) in bytes.iter().enumerate() {
             self.mem[addr.wrapping_add(i as u16) as usize] = *b;

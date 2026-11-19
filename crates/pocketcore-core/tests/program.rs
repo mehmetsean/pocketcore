@@ -1,6 +1,6 @@
 use pocketcore_core::{Cpu, RamBus};
 
-// LD A,5; LD B,3; ADD A,B; LD (C000),A; HALT
+// demo program
 const PROGRAM: [u8; 9] = [0x3E, 0x05, 0x06, 0x03, 0x80, 0xEA, 0x00, 0xC0, 0x76];
 
 fn run(program: &[u8], max: u32) -> (Cpu, RamBus, u32) {
