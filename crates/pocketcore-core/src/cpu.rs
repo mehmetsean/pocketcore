@@ -159,7 +159,8 @@ impl Cpu {
     fn sp_plus(&mut self, e: u8) -> u16 {
         let sp = self.regs.sp;
         self.regs.f = 0;
-        self.regs.set_flag(FLAG_H, (sp & 0xF) + (e as u16 & 0xF) > 0xF);
+        self.regs
+            .set_flag(FLAG_H, (sp & 0xF) + (e as u16 & 0xF) > 0xF);
         self.regs.set_flag(FLAG_C, (sp & 0xFF) + e as u16 > 0xFF);
         sp.wrapping_add(e as i8 as u16)
     }
@@ -218,7 +219,8 @@ impl Cpu {
                 let v = self.get_rr((op >> 4) & 3);
                 let sum = hl as u32 + v as u32;
                 self.regs.set_flag(FLAG_N, false);
-                self.regs.set_flag(FLAG_H, (hl & 0xFFF) + (v & 0xFFF) > 0xFFF);
+                self.regs
+                    .set_flag(FLAG_H, (hl & 0xFFF) + (v & 0xFFF) > 0xFFF);
                 self.regs.set_flag(FLAG_C, sum > 0xFFFF);
                 self.regs.set_hl(sum as u16);
                 self.idle(bus);
@@ -230,13 +232,21 @@ impl Cpu {
             0x22 | 0x32 => {
                 let hl = self.regs.hl();
                 self.write(bus, hl, self.regs.a);
-                let next = if op == 0x22 { hl.wrapping_add(1) } else { hl.wrapping_sub(1) };
+                let next = if op == 0x22 {
+                    hl.wrapping_add(1)
+                } else {
+                    hl.wrapping_sub(1)
+                };
                 self.regs.set_hl(next);
             }
             0x2A | 0x3A => {
                 let hl = self.regs.hl();
                 self.regs.a = self.read(bus, hl);
-                let next = if op == 0x2A { hl.wrapping_add(1) } else { hl.wrapping_sub(1) };
+                let next = if op == 0x2A {
+                    hl.wrapping_add(1)
+                } else {
+                    hl.wrapping_sub(1)
+                };
                 self.regs.set_hl(next);
             }
             0x08 => {
