@@ -12,7 +12,7 @@ pub const FLAG_C: u8 = 0x10;
 pub struct Regs {
     /// Accumulator.
     pub a: u8,
-    /// Flags, low nibble always zero.
+    /// Flags.
     pub f: u8,
     /// Register B.
     pub b: u8,
@@ -68,18 +68,18 @@ impl Regs {
         [self.h, self.l] = v.to_be_bytes();
     }
 
-    /// Set AF, the low nibble of F is dropped.
+    /// Set AF.
     pub fn set_af(&mut self, v: u16) {
         [self.a, self.f] = v.to_be_bytes();
         self.f &= 0xF0;
     }
 
-    /// True if every bit of the mask is set in F.
+    /// Test flag.
     pub fn flag(&self, mask: u8) -> bool {
         self.f & mask == mask
     }
 
-    /// Set or clear flag bits.
+    /// Write flag.
     pub fn set_flag(&mut self, mask: u8, on: bool) {
         if on {
             self.f |= mask;
