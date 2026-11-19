@@ -527,28 +527,212 @@ fn vectors() -> Vec<Vector> {
             |r| r.f = FLAG_C | FLAG_Z,
             |r| r.f = FLAG_Z,
         ),
+        vector(
+            "add sp,-1 from zero",
+            &[0xE8, 0xFF],
+            4,
+            |_| {},
+            |r| r.sp = 0xFFFF,
+        ),
+        vector(
+            "add sp,e sets carry",
+            &[0xE8, 0x10],
+            4,
+            |r| r.sp = 0x00F0,
+            |r| {
+                r.sp = 0x0100;
+                r.f = FLAG_C;
+            },
+        ),
+        vector(
+            "add sp,e crosses 0x0100",
+            &[0xE8, 0x01],
+            4,
+            |r| r.sp = 0x00FF,
+            |r| {
+                r.sp = 0x0100;
+                r.f = FLAG_H | FLAG_C;
+            },
+        ),
+        vector(
+            "add sp,-1 from one",
+            &[0xE8, 0xFF],
+            4,
+            |r| r.sp = 0x0001,
+            |r| {
+                r.sp = 0x0000;
+                r.f = FLAG_H | FLAG_C;
+            },
+        ),
+        vector(
+            "ld hl,sp-1 from zero",
+            &[0xF8, 0xFF],
+            3,
+            |_| {},
+            |r| r.set_hl(0xFFFF),
+        ),
+        vector(
+            "ld hl,sp+e sets carry",
+            &[0xF8, 0x10],
+            3,
+            |r| r.sp = 0x00F0,
+            |r| {
+                r.set_hl(0x0100);
+                r.f = FLAG_C;
+            },
+        ),
+        vector(
+            "ld hl,sp+e crosses 0x0100",
+            &[0xF8, 0x01],
+            3,
+            |r| r.sp = 0x00FF,
+            |r| {
+                r.set_hl(0x0100);
+                r.f = FLAG_H | FLAG_C;
+            },
+        ),
+        vector(
+            "ld hl,sp-1 from one",
+            &[0xF8, 0xFF],
+            3,
+            |r| r.sp = 0x0001,
+            |r| {
+                r.set_hl(0x0000);
+                r.f = FLAG_H | FLAG_C;
+            },
+        ),
+        vector(
+            "adc carry in sets C not H",
+            &[0xCE, 0x10],
+            2,
+            |r| {
+                r.a = 0xF0;
+                r.f = FLAG_C;
+            },
+            |r| {
+                r.a = 0x01;
+                r.f = FLAG_C;
+            },
+        ),
+        vector(
+            "sbc zero minus zero minus carry",
+            &[0xDE, 0x00],
+            2,
+            |r| r.f = FLAG_C,
+            |r| {
+                r.a = 0xFF;
+                r.f = FLAG_N | FLAG_H | FLAG_C;
+            },
+        ),
+        vector(
+            "sub half borrow high nibble",
+            &[0xD6, 0x02],
+            2,
+            |r| r.a = 0x31,
+            |r| {
+                r.a = 0x2F;
+                r.f = FLAG_N | FLAG_H;
+            },
+        ),
+        vector(
+            "cp half borrow high nibble",
+            &[0xFE, 0x02],
+            2,
+            |r| r.a = 0x31,
+            |r| r.f = FLAG_N | FLAG_H,
+        ),
+        vector(
+            "add hl,sp",
+            &[0x39],
+            2,
+            |r| {
+                r.set_hl(0x8FFF);
+                r.sp = 0x8001;
+            },
+            |r| {
+                r.set_hl(0x1000);
+                r.f = FLAG_H | FLAG_C;
+            },
+        ),
+        vector(
+            "inc (hl) half carry",
+            &[0x34],
+            3,
+            |r| r.set_hl(0xC082),
+            |r| r.f = FLAG_H,
+        )
+        .mem(0xC082, 0x0F)
+        .writes(0xC082, 0x10),
+        vector(
+            "inc (hl) to zero",
+            &[0x34],
+            3,
+            |r| r.set_hl(0xC083),
+            |r| r.f = FLAG_Z | FLAG_H,
+        )
+        .mem(0xC083, 0xFF)
+        .writes(0xC083, 0x00),
+        vector(
+            "dec (hl) half borrow",
+            &[0x35],
+            3,
+            |r| r.set_hl(0xC084),
+            |r| r.f = FLAG_N | FLAG_H,
+        )
+        .mem(0xC084, 0x10)
+        .writes(0xC084, 0x0F),
+        vector(
+            "cpl keeps Z and C",
+            &[0x2F],
+            1,
+            |r| r.f = FLAG_Z | FLAG_C,
+            |r| {
+                r.a = 0xFF;
+                r.f = FLAG_Z | FLAG_C | FLAG_N | FLAG_H;
+            },
+        ),
+        vector(
+            "scf keeps Z",
+            &[0x37],
+            1,
+            |r| r.f = FLAG_Z,
+            |r| r.f = FLAG_Z | FLAG_C,
+        ),
+        vector(
+            "ccf sets C and keeps Z",
+            &[0x3F],
+            1,
+            |r| r.f = FLAG_Z,
+            |r| r.f = FLAG_Z | FLAG_C,
+        ),
     ]
 }
 
 #[test]
 fn all_vectors_pass() {
     let list = vectors();
-    assert!(list.len() >= 60);
     for v in list {
         let mut bus = RamBus::new();
         for (addr, b) in &v.mem {
             bus.mem[*addr as usize] = *b;
         }
         bus.load(START, v.code);
+        let before = bus.mem.clone();
         let mut cpu = Cpu::new();
         cpu.regs = v.init;
         let used = cpu.step(&mut bus);
+        let mut diff = vec![];
+        for (i, (x, y)) in before.iter().zip(bus.mem.iter()).enumerate() {
+            if x != y {
+                diff.push((i as u16, *y));
+            }
+        }
+        let mut want_writes = v.writes.clone();
+        want_writes.sort();
+        assert_eq!(diff, want_writes, "{} memory", v.name);
         assert_eq!(cpu.regs, v.want, "{} registers", v.name);
         assert_eq!(used, v.cycles, "{} cycles", v.name);
         assert!(!cpu.halted, "{} halted", v.name);
-        for (addr, b) in &v.writes {
-            assert_eq!(bus.mem[*addr as usize], *b, "{} write {:04X}", v.name, addr);
-        }
     }
 }
 
