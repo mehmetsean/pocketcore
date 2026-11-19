@@ -20,3 +20,6 @@ PR 0 contains a spike: a `Cpu` with six opcodes (NOP, LD B,n, LD A,n, ADD A,B, L
 
 ## Complexity
 Spike step is O(1). Real costs are in the spec.
+
+## PR 1 (CPU base)
+`Bus` trait with `read`, `write` and `idle`, each one M-cycle. `Cpu::step(&mut bus)` returns M-cycles used. `RamBus` is flat memory for tests. Vectors in `tests/vectors.rs` check registers, memory writes and cycles per opcode. Control flow, stack, CB and DAA come next.
