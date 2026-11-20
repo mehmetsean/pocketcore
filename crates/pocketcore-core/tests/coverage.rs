@@ -1,7 +1,7 @@
 use pocketcore_core::{Cpu, RamBus};
 
-const PENDING: [u8; 15] = [
-    0x10, 0x76, 0xF3, 0xFB, 0xD3, 0xDB, 0xDD, 0xE3, 0xE4, 0xEB, 0xEC, 0xED, 0xF4, 0xFC, 0xFD,
+const UNUSED: [u8; 11] = [
+    0xD3, 0xDB, 0xDD, 0xE3, 0xE4, 0xEB, 0xEC, 0xED, 0xF4, 0xFC, 0xFD,
 ];
 
 fn implemented(code: &[u8]) -> bool {
@@ -11,11 +11,11 @@ fn implemented(code: &[u8]) -> bool {
     cpu.regs.pc = 0x100;
     cpu.regs.sp = 0xD000;
     cpu.step(&mut bus);
-    !cpu.halted
+    !cpu.locked
 }
 
 #[test]
-fn base_opcodes_are_implemented_except_pending() {
+fn all_245_base_opcodes_are_implemented() {
     let mut missing = vec![];
     for op in 0..=255u8 {
         if !implemented(&[op, 0, 0]) {
@@ -23,7 +23,7 @@ fn base_opcodes_are_implemented_except_pending() {
         }
     }
     assert_eq!(missing, {
-        let mut want = PENDING.to_vec();
+        let mut want = UNUSED.to_vec();
         want.sort();
         want
     });

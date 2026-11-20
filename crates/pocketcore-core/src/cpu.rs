@@ -6,8 +6,14 @@ use crate::regs::{Regs, FLAG_C, FLAG_H, FLAG_N, FLAG_Z};
 pub struct Cpu {
     /// Registers.
     pub regs: Regs,
+    /// Interrupt master enable.
+    pub ime: bool,
     /// Halt flag.
     pub halted: bool,
+    /// Unused opcode hit.
+    pub locked: bool,
+    ei_delay: u8,
+    halt_bug: bool,
     /// M-cycles.
     pub m_cycles: u64,
 }
@@ -256,13 +262,63 @@ impl Cpu {
         }
     }
 
+    fn dispatch(&mut self, bus: &mut impl Bus, pending: u8) {
+        let bit = pending.trailing_zeros() as u8;
+        self.ime = false;
+        bus.clear_if(bit);
+        self.idle(bus);
+        self.idle(bus);
+        self.push16(bus, self.regs.pc);
+        self.regs.pc = 0x40 + 8 * bit as u16;
+    }
+
     /// One step.
     pub fn step(&mut self, bus: &mut impl Bus) -> u32 {
         let start = self.m_cycles;
-        let op = self.fetch(bus);
+        if self.locked {
+            self.idle(bus);
+            return 1;
+        }
+        let pending = bus.pending();
+        if self.halted {
+            if pending == 0 {
+                self.idle(bus);
+                return 1;
+            }
+            self.halted = false;
+        }
+        if self.ime && pending != 0 {
+            self.dispatch(bus, pending);
+            return (self.m_cycles - start) as u32;
+        }
+        let op = if self.halt_bug {
+            self.halt_bug = false;
+            self.read(bus, self.regs.pc)
+        } else {
+            self.fetch(bus)
+        };
         match op {
             0x00 => {}
-            0x76 => self.halted = true,
+            0x10 => {
+                self.fetch(bus);
+                self.halted = true;
+            }
+            0x76 => {
+                if !self.ime && pending != 0 {
+                    self.halt_bug = true;
+                } else {
+                    self.halted = true;
+                }
+            }
+            0xF3 => {
+                self.ime = false;
+                self.ei_delay = 0;
+            }
+            0xFB => {
+                if self.ei_delay == 0 {
+                    self.ei_delay = 2;
+                }
+            }
             0x40..=0x7F => {
                 let v = self.get_r(bus, op & 7);
                 self.set_r(bus, (op >> 3) & 7, v);
@@ -432,6 +488,10 @@ impl Cpu {
             0xC9 | 0xD9 => {
                 self.regs.pc = self.pop16(bus);
                 self.idle(bus);
+                if op == 0xD9 {
+                    self.ime = true;
+                    self.ei_delay = 0;
+                }
             }
             0xC0 | 0xC8 | 0xD0 | 0xD8 => {
                 self.idle(bus);
@@ -469,7 +529,13 @@ impl Cpu {
             }
             0x27 => self.daa(),
             0xCB => self.cb_step(bus),
-            _ => self.halted = true,
+            _ => self.locked = true,
+        }
+        if self.ei_delay > 0 {
+            self.ei_delay -= 1;
+            if self.ei_delay == 0 {
+                self.ime = true;
+            }
         }
         (self.m_cycles - start) as u32
     }
@@ -477,7 +543,7 @@ impl Cpu {
     /// Run steps.
     pub fn run(&mut self, bus: &mut impl Bus, max_steps: u32) -> u32 {
         let mut steps = 0;
-        while !self.halted && steps < max_steps {
+        while !self.halted && !self.locked && steps < max_steps {
             self.step(bus);
             steps += 1;
         }
