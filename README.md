@@ -1,6 +1,6 @@
 # pocketcore
 
-A from-scratch emulator core for the 1989 DMG handheld and its CGB successor, written in Rust. Status: scaffold (v0.0.1). Only part of the CPU exists.
+A from-scratch emulator core for the 1989 DMG handheld and its CGB successor, written in Rust. Status: scaffold (v0.0.1). The CPU, interrupts and timers exist; there is no PPU, cartridge or audio yet.
 
 ## Why
 Public test ROMs give a pass or fail that anyone can run. That makes an emulator a good way to show timing, memory map and test discipline. Free emulators already serve players, so this project aims to be readable, typed, tested without ROMs in the repo, and measured. Plan: `docs/spec.md`.
@@ -12,10 +12,14 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 cargo run -p pocketcore-cli
 ```
-`crates/pocketcore-core/tests/vectors.rs` holds 80 hand-written instruction vectors (start state, bytes, expected registers, memory writes, cycles). `tests/program.rs` runs a 9 byte program.
+`crates/pocketcore-core/tests/vectors.rs` holds hand-written instruction vectors (start state, bytes, expected registers, memory writes, cycles). `tests/program.rs` runs a 9 byte program.
 
 ## Honest limits
-- Interrupts, DI and EI are not implemented. HALT, STOP and the 11 unused bytes halt the CPU without an error, so a wrong program looks like a clean HALT. RETI behaves like RET.
+- Interrupt dispatch does not re-read IE and IF after the first push, so the rare cancel and redirect cases are missing. The HALT bug is a simple model: the byte after HALT is read twice.
+- STOP is a plain halt that wakes on any enabled interrupt. There is no joypad wake, no speed switch and no DIV reset.
+- The 11 unused opcodes lock the CPU (`Cpu::locked`) without an error.
+- The timer models the falling edge, the one cycle TIMA reload delay and a TIMA write that cancels the reload. Other edge cases are not modeled.
+- `SysBus` is flat memory plus timer, IE and IF. There is no PPU, cartridge, DMA or joypad yet.
 - It will not pass every public timing test, and it will not match the best free emulators for accuracy. Results will be listed per test in `docs/results.md` once they exist.
 - Not published to crates.io.
 

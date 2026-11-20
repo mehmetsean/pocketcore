@@ -4,3 +4,4 @@
 - Workspace, CPU spike with a hand-written program, CI, ADRs 1 to 3 and 11.
 - Registers, flags, bus trait, load, store and ALU opcodes, vector test harness.
 - Jumps, calls, returns, RST, PUSH, POP, CB-prefixed opcodes, accumulator rotates, DAA, with vectors and a coverage test.
+- Interrupts (IME, DI, EI delay, RETI, dispatch, IE and IF), HALT with the HALT bug, STOP as a halt, timers with the falling-edge model, bus-driven ticking in `SysBus`, more DAA vectors.
