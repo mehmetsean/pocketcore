@@ -167,3 +167,43 @@ fn falling_edge_matches_a_bit_level_model() {
         }
     }
 }
+
+fn into_reload_cycle(t: &mut Timer) {
+    t.write(TAC, 0x05);
+    t.write(TMA, 0x23);
+    t.write(TIMA, 0xFF);
+    for _ in 0..4 {
+        t.tick();
+    }
+    assert!(t.tick());
+}
+
+#[test]
+fn tima_write_during_reload_cycle_is_ignored() {
+    let mut t = Timer::new();
+    into_reload_cycle(&mut t);
+    t.write(TIMA, 0x10);
+    assert_eq!(t.read(TIMA), 0x23);
+    t.tick();
+    assert_eq!(t.read(TIMA), 0x23);
+}
+
+#[test]
+fn tma_write_during_reload_cycle_goes_to_tima() {
+    let mut t = Timer::new();
+    into_reload_cycle(&mut t);
+    t.write(TMA, 0x77);
+    assert_eq!(t.read(TIMA), 0x77);
+    assert_eq!(t.read(TMA), 0x77);
+}
+
+#[test]
+fn writes_after_reload_cycle_act_normally() {
+    let mut t = Timer::new();
+    into_reload_cycle(&mut t);
+    t.tick();
+    t.write(TIMA, 0x10);
+    assert_eq!(t.read(TIMA), 0x10);
+    t.write(TMA, 0x55);
+    assert_eq!(t.read(TIMA), 0x10);
+}
