@@ -237,6 +237,26 @@ impl Cpu {
         self.regs.set_flag(FLAG_C, carry);
     }
 
+    fn cb_step(&mut self, bus: &mut impl Bus) {
+        let op = self.fetch(bus);
+        let t = op & 7;
+        let n = (op >> 3) & 7;
+        let v = self.get_r(bus, t);
+        match op >> 6 {
+            0 => {
+                let res = self.shift(n, v);
+                self.set_r(bus, t, res);
+            }
+            1 => {
+                self.regs.set_flag(FLAG_Z, v & (1 << n) == 0);
+                self.regs.set_flag(FLAG_N, false);
+                self.regs.set_flag(FLAG_H, true);
+            }
+            2 => self.set_r(bus, t, v & !(1 << n)),
+            _ => self.set_r(bus, t, v | (1 << n)),
+        }
+    }
+
     /// One step.
     pub fn step(&mut self, bus: &mut impl Bus) -> u32 {
         let start = self.m_cycles;
@@ -449,6 +469,7 @@ impl Cpu {
                 self.regs.set_flag(FLAG_Z, false);
             }
             0x27 => self.daa(),
+            0xCB => self.cb_step(bus),
             _ => self.halted = true,
         }
         (self.m_cycles - start) as u32
