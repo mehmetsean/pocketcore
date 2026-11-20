@@ -215,3 +215,117 @@ fn timer_interrupt_end_to_end() {
     }
     assert_eq!(cpu.regs.pc, 0x50);
 }
+
+fn pend(bus: &mut SysBus, ie: u8, flags: u8) {
+    bus.write(IE, ie);
+    bus.write(IF, flags);
+}
+
+#[test]
+fn ei_then_halt_wakes_and_dispatches() {
+    let (mut cpu, mut bus) = setup(&[0xFB, 0x76, 0x3C]);
+    cpu.step(&mut bus);
+    cpu.step(&mut bus);
+    assert!(cpu.halted);
+    assert!(cpu.ime);
+    pend(&mut bus, 0x01, 0x01);
+    let used = cpu.step(&mut bus);
+    assert_eq!(used, 5);
+    assert_eq!(cpu.regs.pc, 0x40);
+    assert_eq!(bus.mem[0xCFFE], 0x02);
+    assert_eq!(bus.mem[0xCFFF], 0x01);
+}
+
+#[test]
+fn ei_then_halt_with_pending_takes_the_interrupt_next() {
+    let (mut cpu, mut bus) = setup(&[0xFB, 0x76, 0x3C]);
+    pend(&mut bus, 0x01, 0x01);
+    cpu.step(&mut bus);
+    cpu.step(&mut bus);
+    assert!(!cpu.halted);
+    assert!(cpu.ime);
+    let used = cpu.step(&mut bus);
+    assert_eq!(used, 5);
+    assert_eq!(cpu.regs.pc, 0x40);
+    assert_eq!(cpu.regs.a, 0);
+}
+
+#[test]
+fn double_ei_does_not_extend_the_delay() {
+    let (mut cpu, mut bus) = setup(&[0xFB, 0xFB, 0x3C]);
+    pend(&mut bus, 0x01, 0x01);
+    cpu.step(&mut bus);
+    assert!(!cpu.ime);
+    cpu.step(&mut bus);
+    assert!(cpu.ime);
+    assert_eq!(cpu.regs.a, 0);
+    let used = cpu.step(&mut bus);
+    assert_eq!(used, 5);
+    assert_eq!(cpu.regs.pc, 0x40);
+}
+
+#[test]
+fn partly_masked_sources_dispatch_in_priority_order() {
+    let (mut cpu, mut bus) = setup(&[0x00]);
+    cpu.ime = true;
+    pend(&mut bus, 0x0A, 0x1F);
+    cpu.step(&mut bus);
+    assert_eq!(cpu.regs.pc, 0x48);
+    assert_eq!(bus.read(IF) & 0x1F, 0x1D);
+    cpu.ime = true;
+    bus.mem[0x48] = 0x00;
+    cpu.step(&mut bus);
+    assert_eq!(cpu.regs.pc, 0x58);
+    assert_eq!(bus.read(IF) & 0x1F, 0x15);
+    cpu.ime = true;
+    bus.mem[0x58] = 0x00;
+    cpu.step(&mut bus);
+    assert_eq!(cpu.regs.pc, 0x59);
+    assert_eq!(bus.read(IF) & 0x1F, 0x15);
+}
+
+#[test]
+fn reti_with_ime_already_on_keeps_it_on() {
+    let (mut cpu, mut bus) = setup(&[0xD9]);
+    cpu.ime = true;
+    cpu.regs.sp = 0xCFFE;
+    bus.mem[0xCFFE] = 0x00;
+    bus.mem[0xCFFF] = 0x02;
+    let used = cpu.step(&mut bus);
+    assert_eq!(used, 4);
+    assert!(cpu.ime);
+    assert_eq!(cpu.regs.pc, 0x200);
+}
+
+#[test]
+fn di_with_pending_interrupt_blocks_dispatch() {
+    let (mut cpu, mut bus) = setup(&[0xF3, 0x3C]);
+    pend(&mut bus, 0x01, 0x01);
+    cpu.step(&mut bus);
+    cpu.step(&mut bus);
+    assert_eq!(cpu.regs.pc, 0x102);
+    assert_eq!(cpu.regs.a, 1);
+    assert_eq!(bus.read(IF) & 0x01, 0x01);
+}
+
+#[test]
+fn dispatch_wins_over_di_when_ime_is_on() {
+    let (mut cpu, mut bus) = setup(&[0xF3]);
+    cpu.ime = true;
+    pend(&mut bus, 0x01, 0x01);
+    cpu.step(&mut bus);
+    assert_eq!(cpu.regs.pc, 0x40);
+}
+
+#[test]
+fn dispatch_from_halt_takes_five_cycles() {
+    let (mut cpu, mut bus) = setup(&[0x76]);
+    cpu.ime = true;
+    cpu.step(&mut bus);
+    assert!(cpu.halted);
+    pend(&mut bus, 0x08, 0x08);
+    let used = cpu.step(&mut bus);
+    assert_eq!(used, 5);
+    assert!(!cpu.halted);
+    assert_eq!(cpu.regs.pc, 0x58);
+}

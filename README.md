@@ -18,7 +18,7 @@ cargo run -p pocketcore-cli
 - Interrupt dispatch does not re-read IE and IF after the first push, so the rare cancel and redirect cases are missing. The HALT bug is a simple model: the byte after HALT is read twice.
 - STOP is a plain halt that wakes on any enabled interrupt. There is no joypad wake, no speed switch and no DIV reset.
 - The 11 unused opcodes lock the CPU (`Cpu::locked`) without an error.
-- The timer models the falling edge, the one cycle TIMA reload delay and a TIMA write that cancels the reload. Other edge cases are not modeled.
+- The timer models the falling edge, the one cycle TIMA reload delay and a TIMA write that cancels the reload, and the reload cycle that ignores TIMA writes. Other edge cases are not modeled.
 - `SysBus` is flat memory plus timer, IE and IF. There is no PPU, cartridge, DMA or joypad yet.
 - It will not pass every public timing test, and it will not match the best free emulators for accuracy. Results will be listed per test in `docs/results.md` once they exist.
 - HALT wake adds no extra cycle. IF is cleared before the push. STOP wakes on any enabled interrupt whatever IME is.
