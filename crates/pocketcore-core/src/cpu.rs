@@ -192,7 +192,6 @@ impl Cpu {
         }
     }
 
-    // shift group 0 to 7
     fn shift(&mut self, kind: u8, v: u8) -> u8 {
         let c_in = self.regs.flag(FLAG_C) as u8;
         let (res, c_out) = match kind {
