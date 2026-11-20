@@ -248,6 +248,9 @@ fn ei_then_halt_with_pending_takes_the_interrupt_next() {
     assert_eq!(used, 5);
     assert_eq!(cpu.regs.pc, 0x40);
     assert_eq!(cpu.regs.a, 0);
+    // Return address is the HALT byte
+    let ret = u16::from(bus.mem[0xCFFF]) << 8 | u16::from(bus.mem[0xCFFE]);
+    assert_eq!(ret, 0x0001);
 }
 
 #[test]

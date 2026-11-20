@@ -268,6 +268,10 @@ impl Cpu {
         bus.clear_if(bit);
         self.idle(bus);
         self.idle(bus);
+        if self.halt_bug {
+            self.halt_bug = false;
+            self.regs.pc = self.regs.pc.wrapping_sub(1);
+        }
         self.push16(bus, self.regs.pc);
         self.regs.pc = 0x40 + 8 * bit as u16;
     }
