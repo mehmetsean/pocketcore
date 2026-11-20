@@ -192,6 +192,51 @@ impl Cpu {
         }
     }
 
+    // shift group 0 to 7
+    fn shift(&mut self, kind: u8, v: u8) -> u8 {
+        let c_in = self.regs.flag(FLAG_C) as u8;
+        let (res, c_out) = match kind {
+            0 => (v.rotate_left(1), v >> 7),
+            1 => (v.rotate_right(1), v & 1),
+            2 => ((v << 1) | c_in, v >> 7),
+            3 => ((v >> 1) | (c_in << 7), v & 1),
+            4 => (v << 1, v >> 7),
+            5 => ((v >> 1) | (v & 0x80), v & 1),
+            6 => (v.rotate_left(4), 0),
+            _ => (v >> 1, v & 1),
+        };
+        self.regs.f = 0;
+        self.regs.set_flag(FLAG_Z, res == 0);
+        self.regs.set_flag(FLAG_C, c_out == 1);
+        res
+    }
+
+    fn daa(&mut self) {
+        let mut a = self.regs.a;
+        let n = self.regs.flag(FLAG_N);
+        let mut carry = self.regs.flag(FLAG_C);
+        if n {
+            if carry {
+                a = a.wrapping_sub(0x60);
+            }
+            if self.regs.flag(FLAG_H) {
+                a = a.wrapping_sub(0x06);
+            }
+        } else {
+            if carry || a > 0x99 {
+                a = a.wrapping_add(0x60);
+                carry = true;
+            }
+            if self.regs.flag(FLAG_H) || a & 0xF > 9 {
+                a = a.wrapping_add(0x06);
+            }
+        }
+        self.regs.a = a;
+        self.regs.set_flag(FLAG_Z, a == 0);
+        self.regs.set_flag(FLAG_H, false);
+        self.regs.set_flag(FLAG_C, carry);
+    }
+
     /// One step.
     pub fn step(&mut self, bus: &mut impl Bus) -> u32 {
         let start = self.m_cycles;
@@ -398,6 +443,12 @@ impl Cpu {
                     _ => self.regs.set_af(v),
                 }
             }
+            0x07 | 0x0F | 0x17 | 0x1F => {
+                let a = self.regs.a;
+                self.regs.a = self.shift((op >> 3) & 3, a);
+                self.regs.set_flag(FLAG_Z, false);
+            }
+            0x27 => self.daa(),
             _ => self.halted = true,
         }
         (self.m_cycles - start) as u32
