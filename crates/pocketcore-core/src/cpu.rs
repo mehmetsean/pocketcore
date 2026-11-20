@@ -165,6 +165,33 @@ impl Cpu {
         sp.wrapping_add(e as i8 as u16)
     }
 
+    fn push16(&mut self, bus: &mut impl Bus, v: u16) {
+        let [lo, hi] = v.to_le_bytes();
+        self.idle(bus);
+        self.regs.sp = self.regs.sp.wrapping_sub(1);
+        self.write(bus, self.regs.sp, hi);
+        self.regs.sp = self.regs.sp.wrapping_sub(1);
+        self.write(bus, self.regs.sp, lo);
+    }
+
+    fn pop16(&mut self, bus: &mut impl Bus) -> u16 {
+        let lo = self.read(bus, self.regs.sp);
+        self.regs.sp = self.regs.sp.wrapping_add(1);
+        let hi = self.read(bus, self.regs.sp);
+        self.regs.sp = self.regs.sp.wrapping_add(1);
+        u16::from_le_bytes([lo, hi])
+    }
+
+    // condition index
+    fn cond(&self, i: u8) -> bool {
+        match i & 3 {
+            0 => !self.regs.flag(FLAG_Z),
+            1 => self.regs.flag(FLAG_Z),
+            2 => !self.regs.flag(FLAG_C),
+            _ => self.regs.flag(FLAG_C),
+        }
+    }
+
     /// One step.
     pub fn step(&mut self, bus: &mut impl Bus) -> u32 {
         let start = self.m_cycles;
@@ -301,6 +328,75 @@ impl Cpu {
                 let c = self.regs.flag(FLAG_C);
                 self.regs.set_flag(FLAG_N | FLAG_H, false);
                 self.regs.set_flag(FLAG_C, !c);
+            }
+            0x18 => {
+                let e = self.fetch(bus) as i8;
+                self.regs.pc = self.regs.pc.wrapping_add(e as u16);
+                self.idle(bus);
+            }
+            0x20 | 0x28 | 0x30 | 0x38 => {
+                let e = self.fetch(bus) as i8;
+                if self.cond(op >> 3) {
+                    self.regs.pc = self.regs.pc.wrapping_add(e as u16);
+                    self.idle(bus);
+                }
+            }
+            0xC3 => {
+                self.regs.pc = self.fetch16(bus);
+                self.idle(bus);
+            }
+            0xC2 | 0xCA | 0xD2 | 0xDA => {
+                let addr = self.fetch16(bus);
+                if self.cond(op >> 3) {
+                    self.regs.pc = addr;
+                    self.idle(bus);
+                }
+            }
+            0xE9 => self.regs.pc = self.regs.hl(),
+            0xCD => {
+                let addr = self.fetch16(bus);
+                self.push16(bus, self.regs.pc);
+                self.regs.pc = addr;
+            }
+            0xC4 | 0xCC | 0xD4 | 0xDC => {
+                let addr = self.fetch16(bus);
+                if self.cond(op >> 3) {
+                    self.push16(bus, self.regs.pc);
+                    self.regs.pc = addr;
+                }
+            }
+            0xC9 | 0xD9 => {
+                self.regs.pc = self.pop16(bus);
+                self.idle(bus);
+            }
+            0xC0 | 0xC8 | 0xD0 | 0xD8 => {
+                self.idle(bus);
+                if self.cond(op >> 3) {
+                    self.regs.pc = self.pop16(bus);
+                    self.idle(bus);
+                }
+            }
+            0xC7 | 0xCF | 0xD7 | 0xDF | 0xE7 | 0xEF | 0xF7 | 0xFF => {
+                self.push16(bus, self.regs.pc);
+                self.regs.pc = (op & 0x38) as u16;
+            }
+            0xC5 | 0xD5 | 0xE5 | 0xF5 => {
+                let v = match op {
+                    0xC5 => self.regs.bc(),
+                    0xD5 => self.regs.de(),
+                    0xE5 => self.regs.hl(),
+                    _ => u16::from_be_bytes([self.regs.a, self.regs.f]),
+                };
+                self.push16(bus, v);
+            }
+            0xC1 | 0xD1 | 0xE1 | 0xF1 => {
+                let v = self.pop16(bus);
+                match op {
+                    0xC1 => self.regs.set_bc(v),
+                    0xD1 => self.regs.set_de(v),
+                    0xE1 => self.regs.set_hl(v),
+                    _ => self.regs.set_af(v),
+                }
             }
             _ => self.halted = true,
         }
