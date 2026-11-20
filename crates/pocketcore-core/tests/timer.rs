@@ -131,39 +131,67 @@ fn naive_signal(counter: u16, tac: u8) -> bool {
     tac & 4 != 0 && (counter >> bit) & 1 == 1
 }
 
+fn model_edge(m: &mut Model, old: bool) {
+    if old && !naive_signal(m.counter, m.tac) {
+        let (v, over) = m.tima.overflowing_add(1);
+        m.tima = v;
+        m.reload = over;
+    }
+}
+
+#[derive(Default)]
+struct Model {
+    counter: u16,
+    tac: u8,
+    tima: u8,
+    tma: u8,
+    reload: bool,
+    loading: bool,
+}
+
 #[test]
 fn falling_edge_matches_a_bit_level_model() {
     for seed in 1..20u32 {
         let mut s = seed;
         let mut t = Timer::new();
-        let mut counter = 0u16;
-        let mut tac = 0u8;
-        let mut edges = 0u32;
-        t.write(TMA, 0);
+        let mut m = Model::default();
         for _ in 0..4000 {
             let r = lcg(&mut s);
             if r.is_multiple_of(50) {
-                let old = naive_signal(counter, tac);
-                counter = 0;
-                edges += (old && !naive_signal(counter, tac)) as u32;
+                let old = naive_signal(m.counter, m.tac);
+                m.counter = 0;
+                model_edge(&mut m, old);
                 t.write(DIV, 0);
             } else if r % 50 == 1 {
-                let old = naive_signal(counter, tac);
-                tac = (lcg(&mut s) & 7) as u8;
-                edges += (old && !naive_signal(counter, tac)) as u32;
-                t.write(TAC, tac);
+                let old = naive_signal(m.counter, m.tac);
+                m.tac = (lcg(&mut s) & 7) as u8;
+                model_edge(&mut m, old);
+                t.write(TAC, m.tac);
+            } else if r % 50 == 2 {
+                let v = (lcg(&mut s) & 0xFF) as u8;
+                m.tma = v;
+                if m.loading {
+                    m.tima = v;
+                }
+                t.write(TMA, v);
             }
-            t.tick();
+            let irq = t.tick();
+            let mut want_irq = false;
+            m.loading = false;
+            if m.reload {
+                m.reload = false;
+                m.loading = true;
+                m.tima = m.tma;
+                want_irq = true;
+            }
             for _ in 0..4 {
-                let old = naive_signal(counter, tac);
-                counter = counter.wrapping_add(1);
-                edges += (old && !naive_signal(counter, tac)) as u32;
+                let old = naive_signal(m.counter, m.tac);
+                m.counter = m.counter.wrapping_add(1);
+                model_edge(&mut m, old);
             }
-            let reloading = t.read(TIMA) == 0 && edges.is_multiple_of(256) && edges > 0;
-            if !reloading {
-                assert_eq!(t.read(TIMA) as u32, edges % 256, "seed {seed}");
-            }
-            assert_eq!(t.read(DIV), (counter >> 8) as u8);
+            assert_eq!(irq, want_irq, "seed {seed} irq");
+            assert_eq!(t.read(TIMA), m.tima, "seed {seed} tima");
+            assert_eq!(t.read(DIV), (m.counter >> 8) as u8);
         }
     }
 }
