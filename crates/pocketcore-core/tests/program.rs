@@ -34,10 +34,10 @@ fn step_limit_stops_a_nop_run() {
 }
 
 #[test]
-fn unknown_opcode_halts() {
+fn unknown_opcode_locks() {
     let (cpu, _, steps) = run(&[0xD3, 0x3E, 0x05], 10);
     assert_eq!(steps, 1);
-    assert!(cpu.halted);
+    assert!(cpu.locked);
     assert_eq!(cpu.regs.a, 0);
 }
 
