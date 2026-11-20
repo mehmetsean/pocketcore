@@ -18,7 +18,7 @@ Workspace with two crates:
 
 PR 0 contained a spike: a six opcode `Cpu` on a flat 64 KB memory, with a test that ran a 9 byte program. PR 1 replaced it with the register based CPU described below.
 
-## Complexity
+## Spike complexity
 Spike step is O(1). Real costs are in the spec.
 
 ## PR 1 (CPU base)
