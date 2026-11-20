@@ -6,11 +6,11 @@ pub trait Bus {
     fn write(&mut self, addr: u16, value: u8);
     /// Idle cycle.
     fn idle(&mut self) {}
-    /// IE and IF.
+    /// Pending bits.
     fn pending(&mut self) -> u8 {
         0
     }
-    /// Clear IF bit.
+    /// Clear flag.
     fn clear_if(&mut self, _bit: u8) {}
 }
 
