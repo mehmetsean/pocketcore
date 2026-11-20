@@ -1,7 +1,7 @@
 use crate::bus::Bus;
 use crate::timer::Timer;
 
-/// Bus with timer, IE and IF.
+/// System bus.
 pub struct SysBus {
     /// Bytes.
     pub mem: Vec<u8>,

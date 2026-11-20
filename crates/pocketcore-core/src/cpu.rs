@@ -6,11 +6,11 @@ use crate::regs::{Regs, FLAG_C, FLAG_H, FLAG_N, FLAG_Z};
 pub struct Cpu {
     /// Registers.
     pub regs: Regs,
-    /// Interrupt master enable.
+    /// Master enable.
     pub ime: bool,
     /// Halt flag.
     pub halted: bool,
-    /// Unused opcode hit.
+    /// Locked.
     pub locked: bool,
     ei_delay: u8,
     halt_bug: bool,

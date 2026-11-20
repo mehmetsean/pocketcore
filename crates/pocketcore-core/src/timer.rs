@@ -27,7 +27,7 @@ impl Timer {
         }
     }
 
-    /// One M-cycle. True when the interrupt fires.
+    /// Returns IRQ.
     pub fn tick(&mut self) -> bool {
         let mut irq = false;
         if self.reload {
@@ -41,7 +41,7 @@ impl Timer {
         irq
     }
 
-    /// Read 0xFF04 to 0xFF07.
+    /// Read registers.
     pub fn read(&self, addr: u16) -> u8 {
         match addr {
             0xFF04 => (self.counter >> 8) as u8,
@@ -51,7 +51,7 @@ impl Timer {
         }
     }
 
-    /// Write 0xFF04 to 0xFF07.
+    /// Write registers.
     pub fn write(&mut self, addr: u16, v: u8) {
         let old = self.signal();
         match addr {
