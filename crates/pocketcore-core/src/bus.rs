@@ -6,6 +6,12 @@ pub trait Bus {
     fn write(&mut self, addr: u16, value: u8);
     /// Idle cycle.
     fn idle(&mut self) {}
+    /// IE and IF.
+    fn pending(&mut self) -> u8 {
+        0
+    }
+    /// Clear IF bit.
+    fn clear_if(&mut self, _bit: u8) {}
 }
 
 /// Flat memory.
@@ -43,5 +49,13 @@ impl Bus for RamBus {
 
     fn write(&mut self, addr: u16, value: u8) {
         self.mem[addr as usize] = value;
+    }
+
+    fn pending(&mut self) -> u8 {
+        self.mem[0xFFFF] & self.mem[0xFF0F] & 0x1F
+    }
+
+    fn clear_if(&mut self, bit: u8) {
+        self.mem[0xFF0F] &= !(1 << bit);
     }
 }
