@@ -6,6 +6,7 @@ pub struct Timer {
     tma: u8,
     tac: u8,
     reload: bool,
+    loading: bool,
 }
 
 impl Timer {
@@ -30,7 +31,9 @@ impl Timer {
     /// Returns IRQ.
     pub fn tick(&mut self) -> bool {
         let mut irq = false;
+        self.loading = false;
         if self.reload {
+            self.loading = true;
             self.reload = false;
             self.tima = self.tma;
             irq = true;
@@ -60,10 +63,17 @@ impl Timer {
                 self.edge(old);
             }
             0xFF05 => {
-                self.tima = v;
-                self.reload = false;
+                if !self.loading {
+                    self.tima = v;
+                    self.reload = false;
+                }
             }
-            0xFF06 => self.tma = v,
+            0xFF06 => {
+                self.tma = v;
+                if self.loading {
+                    self.tima = v;
+                }
+            }
             _ => {
                 self.tac = v & 7;
                 self.edge(old);
