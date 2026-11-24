@@ -1,0 +1,12 @@
+[package]
+name = "pocketcore-cli"
+description = "Command line runner for pocketcore-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+pocketcore-core = { path = "../pocketcore-core" }
