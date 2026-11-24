@@ -335,6 +335,75 @@ fn source_in_vram_bank_1_is_read_when_vbk_selects_it() {
     assert_eq!(b.mem[0x8100], 0);
 }
 
+#[test]
+fn source_wraps_from_ffff_to_0000() {
+    let mut rom = vec![0u8; 0x8000];
+    rom[0x143] = 0x80;
+    for (i, v) in rom.iter_mut().enumerate().take(16) {
+        *v = 0x40 + i as u8;
+    }
+    let sum = rom[0x134..=0x14C].iter().fold(0u32, |a, b| a + *b as u32);
+    rom[0x14D] = ((256 * 64 - 25 - sum) % 256) as u8;
+    let mut b = SysBus::with_cartridge(Cartridge::parse(&rom).unwrap());
+    for i in 0..16 {
+        b.mem[0xFFF0 + i] = 0x90 + i as u8;
+    }
+    regs(&mut b, 0xFFFF, 0x8000);
+    b.write(0xFF55, 0x01);
+    for i in 0..16 {
+        assert_eq!(b.mem[0x8000 + i], 0x90 + i as u8);
+        assert_eq!(b.mem[0x8010 + i], 0x40 + i as u8);
+    }
+    assert_eq!(b.read(0xFF55), 0xFF);
+}
+
+#[test]
+fn longest_transfer_copies_128_blocks() {
+    let mut b = bus(0x80);
+    fill(&mut b, 0xC000, 2048);
+    regs(&mut b, 0xC000, 0x8000);
+    b.write(0xFF55, 0x7F);
+    for i in 0..2048 {
+        assert_eq!(b.mem[0x8000 + i], (i % 251) as u8 + 1);
+    }
+    assert_eq!(b.mem[0x8800], 0);
+    assert_eq!(b.read(0xFF55), 0xFF);
+}
+
+#[test]
+fn bank_registers_are_read_again_for_every_hblank_block() {
+    let mut b = bus(0x80);
+    for i in 0..16u16 {
+        b.write(0xFF70, 2);
+        b.write(0xD000 + i, 0xA0 + i as u8);
+        b.write(0xD010 + i, 0xC0 + i as u8);
+        b.write(0xD020 + i, 0xE0 + i as u8);
+        b.write(0xFF70, 3);
+        b.write(0xD000 + i, 0xB0 + i as u8);
+        b.write(0xD010 + i, 0xD0 + i as u8);
+        b.write(0xD020 + i, 0xF0 + i as u8);
+    }
+    regs(&mut b, 0xD000, 0x8000);
+    b.write(0xFF70, 2);
+    b.write(0xFF4F, 0);
+    b.write(0xFF40, 0x91);
+    b.write(0xFF55, 0x82);
+    at(&mut b, 0, 252);
+    b.write(0xFF70, 3);
+    b.write(0xFF4F, 1);
+    at(&mut b, 1, 252);
+    b.write(0xFF70, 2);
+    b.write(0xFF4F, 0);
+    at(&mut b, 2, 252);
+    assert_eq!(b.read(0xFF55), 0xFF);
+    for i in 0..16 {
+        assert_eq!(b.mem[0x8000 + i], 0xA0 + i as u8);
+        assert_eq!(b.cgb.vram1()[0x10 + i], 0xD0 + i as u8);
+        assert_eq!(b.mem[0x8020 + i], 0xE0 + i as u8);
+        assert_eq!(b.cgb.vram1()[i], 0);
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(32))]
     #[test]
