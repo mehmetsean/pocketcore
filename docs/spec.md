@@ -30,7 +30,7 @@ No boot ROM, no Nintendo logo data, no commercial ROMs anywhere (repo, CI, demo,
 - PPU: (a) scanline renderer; (b) dot-stepped state machine with a pixel FIFO. Start with (a) timed by dots, and move to (b) only if cgb-acid2 or Mooneye PPU tests need it. ADR records the result.
 - Opcode dispatch: match on opcode with small inlined helpers, versus table of function pointers, versus generated code. Chosen for now: match. A later PR measures it against a function table, and the result goes in a new ADR.
 - Errors: typed `Result` for cartridge parsing and save loading; the CPU never panics on any byte input (property test).
-- API: `GameBoy::new(rom: &[u8]) -> Result<GameBoy, CartError>`, `step_frame()`, `framebuffer()`, `drain_audio()`, `set_buttons()`, `save_ram()`, `snapshot()` and `restore()`. Public items are documented and `#![deny(missing_docs)]`.
+- API: `GameBoy::new(rom: &[u8]) -> Result<GameBoy, CartError>`, `step_frame()`, `framebuffer()`, `apu.drain_samples()` on `SysBus`, `set_buttons()`, `save_ram()`, `snapshot()` and `restore()`. Public items are documented and `#![deny(missing_docs)]`.
 
 ## Complexity
 Per M-cycle cost is O(1) for CPU, bus, timers and DMA, O(1) amortized for PPU dot work, O(1) per audio sample. A frame is 70,224 dots (17,556 M-cycles). Rewind stores one snapshot per N frames in a ring buffer, memory O(B x S) for B buffered snapshots of size S (size measured by the rewind benchmark, not estimated here). Snapshot and restore are O(S).

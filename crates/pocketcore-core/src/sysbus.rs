@@ -456,6 +456,64 @@ mod tests {
     }
 
     #[test]
+    fn div_write_with_bit_4_high_steps_once_then_waits_a_full_period() {
+        let mut b = SysBus::new();
+        b.write(0xFF26, 0x80);
+        b.write(0xFF17, 0xF0);
+        b.write(0xFF16, 0x3E);
+        b.write(0xFF19, 0xC0);
+        while b.timer.read(0xFF04) != 0x10 {
+            b.idle();
+        }
+        b.write(0xFF04, 0);
+        assert_eq!(b.apu.read(0xFF26) & 2, 2);
+        for _ in 0..4094 {
+            b.idle();
+        }
+        assert_eq!(b.apu.read(0xFF26) & 2, 2);
+        b.idle();
+        assert_eq!(b.apu.read(0xFF26) & 2, 0);
+    }
+
+    #[test]
+    fn div_write_while_the_apu_is_off_does_not_step() {
+        let mut b = SysBus::new();
+        while b.timer.read(0xFF04) != 0x10 {
+            b.idle();
+        }
+        b.write(0xFF04, 0);
+        setup_length(&mut b);
+        while b.timer.read(0xFF04) != 0x1F {
+            b.idle();
+        }
+        for _ in 0..63 {
+            b.idle();
+        }
+        assert_eq!(b.apu.read(0xFF26) & 2, 2);
+        b.idle();
+        assert_eq!(b.apu.read(0xFF26) & 2, 0);
+    }
+
+    #[test]
+    fn power_on_while_bit_4_is_high_steps_at_the_next_fall() {
+        let mut b = SysBus::new();
+        while b.timer.read(0xFF04) != 0x10 {
+            b.idle();
+        }
+        setup_length(&mut b);
+        assert_eq!(b.apu.read(0xFF26) & 2, 2);
+        while b.timer.read(0xFF04) != 0x1F {
+            b.idle();
+        }
+        for _ in 0..63 {
+            b.idle();
+        }
+        assert_eq!(b.apu.read(0xFF26) & 2, 2);
+        b.idle();
+        assert_eq!(b.apu.read(0xFF26) & 2, 0);
+    }
+
+    #[test]
     fn samples_come_out_at_the_set_rate_from_bus_cycles() {
         let mut b = SysBus::new();
         b.apu.set_sample_rate(8000).unwrap();

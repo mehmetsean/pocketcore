@@ -593,6 +593,28 @@ fn mixer_adds_channels_and_is_silent_when_off() {
     assert_eq!(a.mix(), (0, 0));
 }
 
+#[test]
+fn all_four_channels_at_volume_15_reach_the_peak() {
+    let mut a = on();
+    a.write(0xFF11, 0x80);
+    a.write(0xFF12, 0xF0);
+    a.write(0xFF14, 0x80);
+    a.write(0xFF16, 0x80);
+    a.write(0xFF17, 0xF0);
+    a.write(0xFF19, 0x80);
+    a.write(0xFF30, 0xF0);
+    a.write(0xFF1A, 0x80);
+    a.write(0xFF1C, 0x20);
+    a.write(0xFF1E, 0x80);
+    a.write(0xFF21, 0xF0);
+    a.write(0xFF23, 0x80);
+    a.ch4.lfsr = 0x7FFE;
+    a.write(0xFF24, 0x77);
+    a.write(0xFF25, 0xFF);
+    assert_eq!(a.mix(), (30_720, 30_720));
+    assert_eq!(MAX_SAMPLE, 30_720);
+}
+
 fn run(a: &mut Apu, cycles: u32) {
     for _ in 0..cycles {
         a.tick(false);
@@ -657,6 +679,143 @@ fn samples_are_left_right_pairs() {
     assert_eq!(s, vec![7680, 0, 7680, 0, 7680, 0, 7680, 0]);
 }
 
+#[test]
+fn changing_the_rate_keeps_buffered_samples() {
+    let mut a = Apu::new();
+    a.set_sample_rate(8000).unwrap();
+    run(&mut a, CPU_HZ / 4 / 8);
+    a.set_sample_rate(16_000).unwrap();
+    assert_eq!(a.sample_rate(), 16_000);
+    run(&mut a, CPU_HZ / 4 / 8);
+    assert_eq!(a.drain_samples().len(), 2 * 1000 + 2 * 2000);
+}
+
+#[test]
+fn rate_set_to_0_keeps_buffered_samples_and_stops_new_ones() {
+    let mut a = Apu::new();
+    a.set_sample_rate(8000).unwrap();
+    run(&mut a, CPU_HZ / 4 / 8);
+    a.set_sample_rate(0).unwrap();
+    run(&mut a, CPU_HZ / 4 / 8);
+    assert_eq!(a.sample_rate(), 0);
+    assert_eq!(a.drain_samples().len(), 2 * 1000);
+    a.set_sample_rate(8000).unwrap();
+    run(&mut a, CPU_HZ / 4 / 8);
+    assert_eq!(a.drain_samples().len(), 2 * 1000);
+}
+
+#[test]
+fn sweep_negate_through_trigger_with_shift_keeps_the_channel_on() {
+    let mut s = Square::new(true);
+    s.env.set(0xF0);
+    s.freq = 2000;
+    s.sweep_period = 1;
+    s.sweep_shift = 1;
+    s.sweep_negate = true;
+    s.trigger();
+    assert!(s.on);
+    assert_eq!(s.freq, 2000);
+    s.clock_sweep();
+    assert_eq!(s.freq, 1000);
+    assert!(s.on);
+    let mut up = Square::new(true);
+    up.env.set(0xF0);
+    up.freq = 2000;
+    up.sweep_period = 1;
+    up.sweep_shift = 1;
+    up.trigger();
+    assert!(!up.on);
+}
+
+#[test]
+fn sweep_shift_0_with_a_period_checks_overflow_but_never_writes() {
+    let mut s = Square::new(true);
+    s.env.set(0xF0);
+    s.freq = 1000;
+    s.sweep_period = 1;
+    s.trigger();
+    assert!(s.on);
+    s.clock_sweep();
+    assert_eq!(s.freq, 1000);
+    assert!(s.on);
+    let mut o = Square::new(true);
+    o.env.set(0xF0);
+    o.freq = 1100;
+    o.sweep_period = 1;
+    o.trigger();
+    assert!(o.on);
+    o.clock_sweep();
+    assert_eq!(o.freq, 1100);
+    assert!(!o.on);
+}
+
+#[test]
+fn noise_trigger_after_power_off_and_on_starts_from_a_fresh_register() {
+    let mut a = on();
+    a.write(0xFF21, 0xF0);
+    a.write(0xFF22, 0x08);
+    a.write(0xFF23, 0x80);
+    for _ in 0..8 {
+        a.ch4.tick();
+    }
+    assert_eq!(a.ch4.lfsr, 0x3FBF);
+    a.write(0xFF26, 0x00);
+    a.write(0xFF26, 0x80);
+    assert_eq!(a.read(0xFF22), 0x00);
+    assert_eq!(a.read(0xFF26) & 8, 0);
+    a.write(0xFF21, 0xF0);
+    a.write(0xFF23, 0x80);
+    assert_eq!(a.read(0xFF26) & 8, 8);
+    assert_eq!(a.ch4.lfsr, 0x7FFF);
+    assert!(!a.ch4.narrow);
+    assert_eq!(a.ch4.out(), 0);
+}
+
+#[test]
+fn wave_trigger_with_code_0_turns_on_but_is_silent() {
+    let mut a = on();
+    for addr in 0xFF30..=0xFF3F {
+        a.write(addr, 0xFF);
+    }
+    a.write(0xFF1A, 0x80);
+    a.write(0xFF1C, 0x00);
+    a.write(0xFF1E, 0x80);
+    assert_eq!(a.read(0xFF26) & 4, 4);
+    assert_eq!(a.ch3.out(), 0);
+    a.write(0xFF25, 0x44);
+    a.write(0xFF24, 0x77);
+    assert_eq!(a.mix(), (0, 0));
+}
+
+#[test]
+fn written_pattern_reads_back_with_the_pan_docs_masks() {
+    let mut a = on();
+    for i in 0..22u16 {
+        if i != 0x0F {
+            a.write(0xFF10 + i, 0x5A);
+        }
+    }
+    let want = [
+        0xDA, 0x7F, 0x5A, 0xFF, 0xFF, 0xFF, 0x7F, 0x5A, 0xFF, 0xFF, 0x7F, 0xFF, 0xDF, 0xFF, 0xFF,
+        0xFF, 0xFF, 0x5A, 0x5A, 0xFF, 0x5A, 0x5A,
+    ];
+    for (i, w) in want.iter().enumerate() {
+        assert_eq!(a.read(0xFF10 + i as u16), *w, "addr {:#06x}", 0xFF10 + i);
+    }
+}
+
+fn unreadable(offset: u16) -> u8 {
+    match offset {
+        0x00 => 0x80,
+        0x01 | 0x06 => 0x3F,
+        0x02 | 0x07 | 0x11 | 0x12 | 0x14 | 0x15 => 0x00,
+        0x04 | 0x09 | 0x0E | 0x13 => 0xBF,
+        0x0A => 0x7F,
+        0x0C => 0x9F,
+        _ => 0xFF,
+    }
+}
+
 proptest! {
     #[test]
     fn writes_and_ticks_never_panic_and_samples_stay_in_range(
@@ -680,7 +839,7 @@ proptest! {
     }
 
     #[test]
-    fn same_writes_give_same_samples_and_registers(
+    fn running_the_same_writes_twice_gives_identical_output_and_the_expected_count(
         ops in proptest::collection::vec((0u16..0x30, any::<u8>(), 0u16..400), 0..80),
     ) {
         let play = |ops: &[(u16, u8, u16)]| {
@@ -696,7 +855,10 @@ proptest! {
             let regs: Vec<u8> = (0xFF10..=0xFF3F).map(|x| a.read(x)).collect();
             (a.drain_samples(), regs)
         };
-        prop_assert_eq!(play(&ops), play(&ops));
+        let first = play(&ops);
+        let cycles: u64 = ops.iter().map(|o| o.2 as u64 * 4).sum();
+        prop_assert_eq!(first.0.len() as u64, 2 * (cycles * 48_000 / CPU_HZ as u64));
+        prop_assert_eq!(first, play(&ops));
     }
 
     #[test]
@@ -709,12 +871,9 @@ proptest! {
             a.write(0xFF10 + addr % 0x30, v);
             a.tick(false);
         }
-        let mask = [
-            0x80u8, 0x3F, 0x00, 0xFF, 0xBF, 0xFF, 0x3F, 0x00, 0xFF, 0xBF, 0x7F, 0xFF, 0x9F,
-            0xFF, 0xBF, 0xFF, 0xFF, 0x00, 0x00, 0xBF, 0x00, 0x00,
-        ];
-        for (i, m) in mask.iter().enumerate() {
-            prop_assert_eq!(a.read(0xFF10 + i as u16) & m, *m);
+        for i in 0..22u16 {
+            let m = unreadable(i);
+            prop_assert_eq!(a.read(0xFF10 + i) & m, m);
         }
         let st = a.read(0xFF26);
         prop_assert_eq!(st & 0x70, 0x70);
