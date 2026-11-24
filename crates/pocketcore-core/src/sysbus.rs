@@ -14,6 +14,11 @@ pub struct SysBus {
     pub iflag: u8,
     /// Interrupt enable.
     pub ie: u8,
+    dma_reg: u8,
+    dma_src: u16,
+    dma_pos: u16,
+    dma_delay: u8,
+    dma_run: bool,
 }
 
 impl SysBus {
@@ -25,10 +30,41 @@ impl SysBus {
             ppu: Ppu::new(),
             iflag: 0,
             ie: 0,
+            dma_reg: 0xFF,
+            dma_src: 0,
+            dma_pos: 0,
+            dma_delay: 0,
+            dma_run: false,
+        }
+    }
+
+    /// True while DMA is copying and blocks the bus.
+    pub fn dma_active(&self) -> bool {
+        self.dma_run && self.dma_delay == 0
+    }
+
+    fn blocked(&self, addr: u16) -> bool {
+        self.dma_active() && !(0xFF80..=0xFFFE).contains(&addr)
+    }
+
+    fn dma_tick(&mut self) {
+        if !self.dma_run {
+            return;
+        }
+        if self.dma_delay > 0 {
+            self.dma_delay -= 1;
+            return;
+        }
+        let b = self.mem[(self.dma_src + self.dma_pos) as usize];
+        self.mem[0xFE00 + self.dma_pos as usize] = b;
+        self.dma_pos += 1;
+        if self.dma_pos == 160 {
+            self.dma_run = false;
         }
     }
 
     fn tick(&mut self) {
+        self.dma_tick();
         if self.timer.tick() {
             self.iflag |= 0x04;
         }
@@ -48,6 +84,8 @@ impl Default for SysBus {
 impl Bus for SysBus {
     fn read(&mut self, addr: u16) -> u8 {
         let v = match addr {
+            0xFF46 => self.dma_reg,
+            _ if self.blocked(addr) => 0xFF,
             0xFF04..=0xFF07 => self.timer.read(addr),
             0xFF40..=0xFF45 | 0xFF47..=0xFF4B => self.ppu.read(addr),
             0xFF0F => self.iflag | 0xE0,
@@ -60,6 +98,15 @@ impl Bus for SysBus {
 
     fn write(&mut self, addr: u16, value: u8) {
         match addr {
+            0xFF46 => {
+                self.dma_reg = value;
+                let hi = if value >= 0xE0 { value - 0x20 } else { value };
+                self.dma_src = (hi as u16) << 8;
+                self.dma_pos = 0;
+                self.dma_delay = 1;
+                self.dma_run = true;
+            }
+            _ if self.blocked(addr) => {}
             0xFF04..=0xFF07 => self.timer.write(addr, value),
             0xFF40..=0xFF45 | 0xFF47..=0xFF4B => {
                 self.iflag |= self.ppu.write(addr, value);
@@ -105,5 +152,97 @@ mod tests {
         assert_eq!(fb[8], 0);
         assert_eq!(fb[8 * 160], 0);
         assert_eq!(fb[160 * 144 - 1], 0);
+    }
+
+    fn fill(b: &mut SysBus, at: usize) {
+        for i in 0..160 {
+            b.mem[at + i] = i as u8 + 1;
+        }
+    }
+
+    #[test]
+    fn dma_copies_160_bytes_to_oam() {
+        let mut b = SysBus::new();
+        fill(&mut b, 0xC000);
+        b.write(0xFF46, 0xC0);
+        for _ in 0..170 {
+            b.idle();
+        }
+        assert!(!b.dma_active());
+        assert_eq!(b.mem[0xFE00], 1);
+        assert_eq!(b.mem[0xFE9F], 160);
+        assert_eq!(b.mem[0xFEA0], 0);
+        assert_eq!(b.read(0xFF46), 0xC0);
+    }
+
+    #[test]
+    fn dma_copies_one_byte_per_cycle_after_the_write() {
+        let mut b = SysBus::new();
+        fill(&mut b, 0xC000);
+        b.write(0xFF46, 0xC0);
+        assert_eq!(b.mem[0xFE00], 0);
+        b.idle();
+        assert_eq!(b.mem[0xFE00], 1);
+        assert_eq!(b.mem[0xFE01], 0);
+        for _ in 0..158 {
+            b.idle();
+        }
+        assert!(b.dma_active());
+        assert_eq!(b.mem[0xFE9F], 0);
+        b.idle();
+        assert!(!b.dma_active());
+        assert_eq!(b.mem[0xFE9F], 160);
+    }
+
+    #[test]
+    fn dma_blocks_all_but_hram() {
+        let mut b = SysBus::new();
+        fill(&mut b, 0xC000);
+        b.mem[0xC100] = 0x42;
+        b.mem[0xFF80] = 0x55;
+        b.write(0xFF46, 0xC0);
+        b.idle();
+        assert_eq!(b.read(0xC100), 0xFF);
+        assert_eq!(b.read(0xFF80), 0x55);
+        b.write(0xC100, 0x99);
+        b.write(0xFF81, 0x66);
+        assert_eq!(b.mem[0xC100], 0x42);
+        assert_eq!(b.mem[0xFF81], 0x66);
+        for _ in 0..170 {
+            b.idle();
+        }
+        assert_eq!(b.read(0xC100), 0x42);
+    }
+
+    #[test]
+    fn dma_source_above_df_mirrors_wram() {
+        let mut b = SysBus::new();
+        fill(&mut b, 0xDE00);
+        b.write(0xFF46, 0xFE);
+        for _ in 0..170 {
+            b.idle();
+        }
+        assert_eq!(b.mem[0xFE00], 1);
+        assert_eq!(b.mem[0xFE9F], 160);
+    }
+
+    #[test]
+    fn dma_restart_starts_over() {
+        let mut b = SysBus::new();
+        fill(&mut b, 0xC000);
+        fill(&mut b, 0xD000);
+        for i in 0..160 {
+            b.mem[0xD000 + i] = b.mem[0xD000 + i].wrapping_add(100);
+        }
+        b.write(0xFF46, 0xC0);
+        for _ in 0..50 {
+            b.idle();
+        }
+        b.write(0xFF46, 0xD0);
+        for _ in 0..170 {
+            b.idle();
+        }
+        assert_eq!(b.mem[0xFE00], 101);
+        assert_eq!(b.mem[0xFE9F], 4);
     }
 }
