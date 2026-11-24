@@ -1,4 +1,4 @@
-/// Color palette RAM, 8 palettes of 4 colors.
+/// Palette RAM.
 #[derive(Clone, Debug)]
 pub struct ColorRam {
     data: [u8; 64],
@@ -12,7 +12,7 @@ impl Default for ColorRam {
 }
 
 impl ColorRam {
-    /// All zero.
+    /// Zeroed.
     pub fn new() -> ColorRam {
         ColorRam {
             data: [0; 64],
@@ -20,22 +20,22 @@ impl ColorRam {
         }
     }
 
-    /// Index register read.
+    /// Index read.
     pub fn read_spec(&self) -> u8 {
         self.spec | 0x40
     }
 
-    /// Index register write.
+    /// Index write.
     pub fn write_spec(&mut self, v: u8) {
         self.spec = v & 0xBF;
     }
 
-    /// Data register read, no increment.
+    /// Data read.
     pub fn read_data(&self) -> u8 {
         self.data[(self.spec & 0x3F) as usize]
     }
 
-    /// Data register write, increments when bit 7 of the index is set.
+    /// Data write.
     pub fn write_data(&mut self, v: u8) {
         let i = self.spec & 0x3F;
         self.data[i as usize] = v;
@@ -44,35 +44,35 @@ impl ColorRam {
         }
     }
 
-    /// RGB555 value of a color.
+    /// Color value.
     pub fn color(&self, pal: u8, id: u8) -> u16 {
         let at = ((pal & 7) * 8 + (id & 3) * 2) as usize;
         (self.data[at] as u16 | (self.data[at + 1] as u16) << 8) & 0x7FFF
     }
 }
 
-/// RGB555 to 8 bit channels, each 5 bit value v becomes v << 3 | v >> 2.
+/// RGB expand.
 pub fn rgb888(c: u16) -> [u8; 3] {
     let ch = |v: u16| ((v << 3) | (v >> 2)) as u8;
     [ch(c & 31), ch((c >> 5) & 31), ch((c >> 10) & 31)]
 }
 
-/// CGB mode state: speed, banks and color palettes.
+/// CGB state.
 #[derive(Clone, Debug)]
 pub struct Cgb {
-    /// Mode flag from the header.
+    /// CGB flag.
     pub enabled: bool,
-    /// Double speed is on.
+    /// Double speed.
     pub double: bool,
-    /// Speed switch is armed.
+    /// Armed.
     pub armed: bool,
     vbk: u8,
     svbk: u8,
     vram1: Vec<u8>,
     wram: Vec<u8>,
-    /// Background palettes.
+    /// BG palettes.
     pub bg: ColorRam,
-    /// Sprite palettes.
+    /// OBJ palettes.
     pub obj: ColorRam,
 }
 
@@ -83,7 +83,7 @@ impl Default for Cgb {
 }
 
 impl Cgb {
-    /// New state.
+    /// New.
     pub fn new(enabled: bool) -> Cgb {
         Cgb {
             enabled,
@@ -98,17 +98,17 @@ impl Cgb {
         }
     }
 
-    /// Bank 1 of video RAM.
+    /// VRAM bank 1.
     pub fn vram1(&self) -> &[u8] {
         &self.vram1
     }
 
-    /// Bank seen at 0xD000, 1 to 7.
+    /// WRAM bank.
     pub fn wram_bank(&self) -> usize {
         (self.svbk as usize).max(1)
     }
 
-    /// Switch on STOP. True when the speed changed.
+    /// Speed switch.
     pub fn switch_speed(&mut self) -> bool {
         if !(self.enabled && self.armed) {
             return false;
@@ -118,7 +118,7 @@ impl Cgb {
         true
     }
 
-    /// Register read, None if the address is not a CGB register.
+    /// Register read.
     pub fn read_io(&self, addr: u16) -> Option<u8> {
         match addr {
             0xFF4D => Some((self.double as u8) << 7 | 0x7E | self.armed as u8),
@@ -132,7 +132,7 @@ impl Cgb {
         }
     }
 
-    /// Register write, false if the address is not a CGB register.
+    /// Register write.
     pub fn write_io(&mut self, addr: u16, v: u8) -> bool {
         match addr {
             0xFF4D => self.armed = v & 1 != 0,
@@ -158,7 +158,7 @@ impl Cgb {
         }
     }
 
-    /// Banked read, None when flat memory holds the byte.
+    /// Banked read.
     pub fn read_mem(&self, addr: u16) -> Option<u8> {
         if !self.enabled {
             return None;
@@ -167,7 +167,7 @@ impl Cgb {
             .map(|(v, at)| if v { self.vram1[at] } else { self.wram[at] })
     }
 
-    /// Banked write, false when flat memory holds the byte.
+    /// Banked write.
     pub fn write_mem(&mut self, addr: u16, value: u8) -> bool {
         if !self.enabled {
             return false;

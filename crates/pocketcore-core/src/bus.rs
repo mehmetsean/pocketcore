@@ -12,7 +12,7 @@ pub trait Bus {
     }
     /// Clear flag.
     fn clear_if(&mut self, _bit: u8) {}
-    /// STOP with a speed switch armed. True if the speed changed.
+    /// Speed switch.
     fn speed_switch(&mut self) -> bool {
         false
     }

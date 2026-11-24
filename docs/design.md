@@ -93,7 +93,7 @@ Design (ADR 16):
 - `Bus::speed_switch` is called by STOP. At double speed `SysBus::tick` still ticks DMA and the timer every M-cycle but ticks the PPU and APU every second one. The APU frame sequencer reads timer bit 13 instead of bit 12.
 - `Ppu::render_line_cgb` draws into `framebuffer_rgb` (3 bytes per pixel). `framebuffer` is not written in CGB mode.
 
-Tests: `cgb/tests.rs` (palette index and auto-increment with a property test, bank mapping with a model-based property test, RGB conversion values), `ppu/cgb_tests.rs` (attributes, flips, bank bit, priority, OBJ palette, a property test on row isolation and channel values) and `sysbus.rs` (STOP, frame length at both speeds, sample count, sequencer rate).
+Tests: `cgb/tests.rs` (palette index and auto-increment with a property test, bank mapping with a model-based property test, RGB conversion values), `ppu/cgb_tests.rs` (attributes, flips, bank bit, priority, OBJ palette, a property test on row isolation and palette colors, an exact test of all 32 channel values, window, sprite clipping and sprite limit cases) and `sysbus.rs` (STOP in both modes, frame length at both speeds, a mid-run speed switch, banks, DMA, sample count, sequencer rate).
 
 Complexity: O(1) per register access, O(160) per line.
 

@@ -81,7 +81,7 @@ impl Ppu {
         &self.fb
     }
 
-    /// CGB color output, 3 bytes per pixel, empty until a CGB line is drawn.
+    /// RGB buffer.
     pub fn framebuffer_rgb(&self) -> &[u8] {
         &self.rgb
     }
@@ -95,6 +95,7 @@ impl Ppu {
 
     /// Draw the current line from VRAM (8 KB, address 0x8000 first).
     pub fn render_line(&mut self, vram: &[u8], oam: &[u8]) {
+        assert!(vram.len() >= 0x2000 && oam.len() >= 160);
         let ly = self.ly as usize;
         if ly >= HEIGHT {
             return;

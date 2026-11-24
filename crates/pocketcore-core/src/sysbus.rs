@@ -203,7 +203,11 @@ impl Bus for SysBus {
     }
 
     fn speed_switch(&mut self) -> bool {
-        self.cgb.switch_speed()
+        let changed = self.cgb.switch_speed();
+        if changed {
+            self.half = false;
+        }
+        changed
     }
 }
 
@@ -680,11 +684,11 @@ mod tests {
         assert_eq!(&rgb[24..27], &[0, 0, 0]);
     }
 
-    fn run_to_stop(program: &[u8]) -> (crate::cpu::Cpu, SysBus) {
-        let mut bus = SysBus::with_cartridge(cgb_cart(0x80, program));
+    fn run_cart(flag: u8, program: &[u8], steps: usize) -> (crate::cpu::Cpu, SysBus) {
+        let mut bus = SysBus::with_cartridge(cgb_cart(flag, program));
         let mut cpu = crate::cpu::Cpu::new();
         cpu.regs.pc = 0x100;
-        for _ in 0..3 {
+        for _ in 0..steps {
             cpu.step(&mut bus);
         }
         (cpu, bus)
@@ -692,20 +696,70 @@ mod tests {
 
     #[test]
     fn stop_with_the_switch_armed_changes_speed_and_does_not_halt() {
-        let (cpu, mut bus) = run_to_stop(&[0x3E, 0x01, 0xE0, 0x4D, 0x10, 0x00, 0x3C]);
+        let (cpu, mut bus) = run_cart(0x80, &[0x3E, 0x01, 0xE0, 0x4D, 0x10, 0x00, 0x3C], 3);
         assert!(!cpu.halted);
+        assert!(bus.cgb.double);
         assert_eq!(cpu.regs.pc, 0x106);
         assert_eq!(bus.read(0xFF4D), 0xFE);
     }
 
     #[test]
     fn stop_without_the_armed_bit_halts_and_keeps_speed() {
-        let (cpu, mut bus) = run_to_stop(&[0x00, 0x00, 0x00, 0x10, 0x00]);
-        assert!(!cpu.halted);
-        let mut cpu = cpu;
-        cpu.step(&mut bus);
+        let (cpu, mut bus) = run_cart(0x80, &[0x10, 0x00], 1);
         assert!(cpu.halted);
+        assert!(!bus.cgb.double);
         assert_eq!(bus.read(0xFF4D), 0x7E);
+    }
+
+    #[test]
+    fn stop_in_dmg_mode_halts_and_ignores_the_armed_bit() {
+        let (cpu, mut bus) = run_cart(0x00, &[0x3E, 0x01, 0xE0, 0x4D, 0x10, 0x00], 3);
+        assert!(cpu.halted);
+        assert!(!bus.cgb.double);
+        assert_eq!(bus.read(0xFF4D), 1);
+    }
+
+    #[test]
+    fn wram_banks_2_and_7_do_not_overlap() {
+        let mut b = cgb_bus();
+        for (bank, v) in [(2u8, 0x22u8), (7, 0x77)] {
+            b.write(0xFF70, bank);
+            b.write(0xD000, v);
+            b.write(0xDFFF, v ^ 0xFF);
+        }
+        b.write(0xFF70, 2);
+        assert_eq!(b.read(0xD000), 0x22);
+        assert_eq!(b.read(0xDFFF), 0xDD);
+        b.write(0xFF70, 7);
+        assert_eq!(b.read(0xD000), 0x77);
+        assert_eq!(b.read(0xDFFF), 0x88);
+    }
+
+    #[test]
+    fn dma_reads_a_banked_wram_source() {
+        let mut b = cgb_bus();
+        b.write(0xFF70, 3);
+        b.write(0xD000, 0x66);
+        b.write(0xD09F, 0x99);
+        b.write(0xFF46, 0xD0);
+        for _ in 0..170 {
+            b.idle();
+        }
+        assert_eq!(b.mem[0xFE00], 0x66);
+        assert_eq!(b.mem[0xFE9F], 0x99);
+    }
+
+    #[test]
+    fn palette_index_63_wraps_through_the_bus() {
+        let mut b = cgb_bus();
+        b.write(0xFF68, 0xBF);
+        b.write(0xFF69, 0x12);
+        assert_eq!(b.read(0xFF68), 0xC0);
+        b.write(0xFF68, 0x3F);
+        assert_eq!(b.read(0xFF69), 0x12);
+        b.write(0xFF6A, 0xBF);
+        b.write(0xFF6B, 0x34);
+        assert_eq!(b.read(0xFF6A), 0xC0);
     }
 
     fn lcd_on(double: bool) -> SysBus {
@@ -768,5 +822,53 @@ mod tests {
             assert!(cycles < 100_000);
         }
         assert!((cycles - 4096).abs() <= 8, "cycles {cycles}");
+    }
+
+    fn line_cycles(b: &mut SysBus) -> i32 {
+        let ly = |b: &SysBus| b.ppu.read(0xFF44);
+        let start = ly(b);
+        while ly(b) == start {
+            b.idle();
+        }
+        let next = ly(b);
+        let mut n = 0;
+        while ly(b) == next {
+            b.idle();
+            n += 1;
+            assert!(n < 1000);
+        }
+        n
+    }
+
+    #[test]
+    fn line_length_follows_a_mid_run_speed_switch() {
+        let mut b = lcd_on(false);
+        for _ in 0..1001 {
+            b.idle();
+        }
+        assert_eq!(line_cycles(&mut b), 114);
+        b.write(0xFF4D, 1);
+        assert!(b.speed_switch());
+        assert_eq!(line_cycles(&mut b), 228);
+        b.write(0xFF4D, 1);
+        assert!(b.speed_switch());
+        assert_eq!(line_cycles(&mut b), 114);
+    }
+
+    #[test]
+    fn a_speed_switch_restarts_the_half_step() {
+        let mut b = lcd_on(true);
+        b.write(0xFF4D, 1);
+        b.half = true;
+        assert!(b.speed_switch());
+        assert!(!b.half);
+        b.write(0xFF4D, 1);
+        assert!(b.speed_switch());
+        assert!(b.cgb.double);
+        let dot = b.ppu.dot();
+        b.idle();
+        assert_eq!(b.ppu.dot(), dot);
+        b.idle();
+        assert_eq!(b.ppu.dot(), dot + 4);
     }
 }

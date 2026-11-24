@@ -49,7 +49,7 @@ impl Timer {
         (self.counter >> 12) & 1 == 1
     }
 
-    /// Sequencer input at double speed.
+    /// Sequencer bit.
     pub fn div_bit_fast(&self) -> bool {
         (self.counter >> 13) & 1 == 1
     }

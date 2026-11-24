@@ -2,7 +2,7 @@ use super::{Ppu, HEIGHT, WIDTH};
 use crate::cgb::{rgb888, ColorRam};
 
 impl Ppu {
-    /// Draw the current line in CGB mode into the color buffer.
+    /// CGB line.
     pub fn render_line_cgb(
         &mut self,
         vram0: &[u8],
@@ -11,6 +11,7 @@ impl Ppu {
         bg: &ColorRam,
         obj: &ColorRam,
     ) {
+        assert!(vram0.len() >= 0x2000 && vram1.len() >= 0x2000 && oam.len() >= 160);
         let ly = self.ly as usize;
         if ly >= HEIGHT {
             return;

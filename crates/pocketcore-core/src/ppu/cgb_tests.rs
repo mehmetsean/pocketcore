@@ -224,13 +224,186 @@ fn lower_oam_index_wins_where_sprites_overlap() {
     assert_eq!(px(&p, 8, 0), RED);
 }
 
+fn sprite_row(x: u8) -> [u8; 3] {
+    let mut v0 = mem();
+    v0[0x20] = 0xFF;
+    let mut obj = ColorRam::new();
+    pal(&mut obj, 0, 1, 0x03E0);
+    let mut oam = no_oam();
+    oam[..4].copy_from_slice(&[16, x, 2, 0]);
+    let mut p = ppu(0x92);
+    draw(&mut p, &v0, &mem(), &oam, &ColorRam::new(), &obj);
+    let mut seen = [0u8; 3];
+    for x in 0..WIDTH {
+        let c = px(&p, x, 0);
+        if c != BLACK {
+            seen = c;
+        }
+    }
+    seen
+}
+
+#[test]
+fn sprite_at_x_0_is_fully_clipped_and_x_1_shows_one_column() {
+    assert_eq!(sprite_row(0), BLACK);
+    assert_eq!(sprite_row(1), GREEN);
+}
+
+#[test]
+fn sprite_at_x_168_is_fully_clipped_and_x_167_shows_one_column() {
+    assert_eq!(sprite_row(168), BLACK);
+    assert_eq!(sprite_row(255), BLACK);
+    assert_eq!(sprite_row(167), GREEN);
+}
+
+#[test]
+fn clipped_sprite_edges_land_on_the_exact_columns() {
+    let mut v0 = mem();
+    v0[0x20] = 0xFF;
+    let mut obj = ColorRam::new();
+    pal(&mut obj, 0, 1, 0x03E0);
+    for (x, first, last) in [(1u8, 0usize, 0usize), (167, 159, 159)] {
+        let mut oam = no_oam();
+        oam[..4].copy_from_slice(&[16, x, 2, 0]);
+        let mut p = ppu(0x92);
+        draw(&mut p, &v0, &mem(), &oam, &ColorRam::new(), &obj);
+        let lit: Vec<usize> = (0..WIDTH).filter(|i| px(&p, *i, 0) == GREEN).collect();
+        assert_eq!(lit, (first..=last).collect::<Vec<usize>>());
+    }
+}
+
+#[test]
+fn tall_sprite_y_flip_reads_the_rows_from_the_bottom() {
+    let mut v0 = mem();
+    v0[0x3E] = 0xFF;
+    v0[0x2F] = 0xFF;
+    let mut obj = ColorRam::new();
+    pal(&mut obj, 0, 1, 0x03E0);
+    pal(&mut obj, 0, 2, 0x7C00);
+    let mut oam = no_oam();
+    oam[..4].copy_from_slice(&[16, 8, 3, 0x40]);
+    let mut p = ppu(0x96);
+    draw(&mut p, &v0, &mem(), &oam, &ColorRam::new(), &obj);
+    assert_eq!(px(&p, 0, 0), GREEN);
+    p.ly = 8;
+    draw(&mut p, &v0, &mem(), &oam, &ColorRam::new(), &obj);
+    assert_eq!(px(&p, 0, 8), BLUE);
+    oam[3] = 0;
+    p.ly = 0;
+    draw(&mut p, &v0, &mem(), &oam, &ColorRam::new(), &obj);
+    assert_eq!(px(&p, 0, 0), BLACK);
+}
+
+fn window_row(wx: u8) -> Vec<[u8; 3]> {
+    let mut v0 = mem();
+    v0[0x10] = 0xFF;
+    for i in 0..32 {
+        v0[0x1C00 + i] = 1;
+    }
+    let mut bg = ColorRam::new();
+    pal(&mut bg, 0, 1, 0x001F);
+    let mut p = ppu(0xF1);
+    p.write(0xFF4B, wx);
+    draw(&mut p, &v0, &mem(), &no_oam(), &bg, &ColorRam::new());
+    (0..WIDTH).map(|x| px(&p, x, 0)).collect()
+}
+
+#[test]
+fn window_starts_at_wx_minus_7() {
+    let row = window_row(7);
+    assert_eq!(row[0], RED);
+    assert_eq!(row[159], RED);
+    let row = window_row(15);
+    assert_eq!(row[7], BLACK);
+    assert_eq!(row[8], RED);
+}
+
+#[test]
+fn window_at_wx_166_covers_one_column_and_wx_above_166_is_off() {
+    let row = window_row(166);
+    assert_eq!(row[158], BLACK);
+    assert_eq!(row[159], RED);
+    for wx in [167u8, 200, 255] {
+        assert!(window_row(wx).iter().all(|c| *c == BLACK), "wx {wx}");
+    }
+}
+
+#[test]
+fn only_10_sprites_are_drawn_on_one_line() {
+    let mut v0 = mem();
+    v0[0x20] = 0xFF;
+    let mut obj = ColorRam::new();
+    pal(&mut obj, 0, 1, 0x03E0);
+    let mut oam = no_oam();
+    for i in 0..11 {
+        oam[i * 4..i * 4 + 4].copy_from_slice(&[16, 8 + 8 * i as u8, 2, 0]);
+    }
+    let mut p = ppu(0x92);
+    draw(&mut p, &v0, &mem(), &oam, &ColorRam::new(), &obj);
+    for i in 0..10 {
+        assert_eq!(px(&p, i * 8, 0), GREEN, "sprite {i}");
+    }
+    assert_eq!(px(&p, 80, 0), BLACK);
+}
+
+#[test]
+fn sprites_beyond_the_tenth_in_oam_order_are_dropped_not_the_leftmost() {
+    let mut v0 = mem();
+    v0[0x20] = 0xFF;
+    let mut obj = ColorRam::new();
+    pal(&mut obj, 0, 1, 0x03E0);
+    let mut oam = no_oam();
+    for i in 0..10 {
+        oam[i * 4..i * 4 + 4].copy_from_slice(&[16, 100 + 8 * i as u8, 2, 0]);
+    }
+    oam[40..44].copy_from_slice(&[16, 8, 2, 0]);
+    let mut p = ppu(0x92);
+    draw(&mut p, &v0, &mem(), &oam, &ColorRam::new(), &obj);
+    assert_eq!(px(&p, 0, 0), BLACK);
+    assert_eq!(px(&p, 92, 0), GREEN);
+}
+
+#[test]
+fn every_5_bit_value_reaches_the_screen_as_v_times_8_plus_v_over_4() {
+    let mut v0 = mem();
+    v0[0x10] = 0xFF;
+    v0[0x1800] = 1;
+    for v in 0u16..32 {
+        let g = 31 - v;
+        let b = (v * 5) % 32;
+        let word = v | g << 5 | b << 10;
+        let mut bg = ColorRam::new();
+        pal(&mut bg, 0, 1, word);
+        let mut p = ppu(0x91);
+        draw(&mut p, &v0, &mem(), &no_oam(), &bg, &ColorRam::new());
+        let want = |c: u16| (c * 8 + c / 4) as u8;
+        assert_eq!(px(&p, 0, 0), [want(v), want(g), want(b)], "v {v}");
+    }
+}
+
+#[test]
+fn short_input_slices_are_rejected() {
+    let mut p = ppu(0x91);
+    let short = vec![0u8; 0x1FFF];
+    let r = std::panic::catch_unwind(move || {
+        p.render_line_cgb(
+            &short,
+            &vec![0; 0x2000],
+            &no_oam(),
+            &ColorRam::new(),
+            &ColorRam::new(),
+        )
+    });
+    assert!(r.is_err());
+}
+
 mod props {
     use super::*;
     use proptest::prelude::*;
 
     proptest! {
         #[test]
-        fn cgb_line_stays_in_its_row_with_5_bit_channels(
+        fn cgb_line_stays_in_its_row_and_uses_palette_colors(
             lcdc in any::<u8>(),
             scx in any::<u8>(),
             scy in any::<u8>(),
@@ -246,9 +419,11 @@ mod props {
             let mut obj = ColorRam::new();
             bg.write_spec(0x80);
             obj.write_spec(0x80);
-            for c in &colors {
-                bg.write_data(*c);
-                obj.write_data(c.wrapping_mul(7));
+            let bg_raw = colors.clone();
+            let obj_raw: Vec<u8> = colors.iter().map(|c| c.wrapping_mul(7)).collect();
+            for (a, b) in bg_raw.iter().zip(&obj_raw) {
+                bg.write_data(*a);
+                obj.write_data(*b);
             }
             let mut p = ppu(lcdc);
             p.write(0xFF42, scy);
@@ -258,14 +433,22 @@ mod props {
             p.ly = ly;
             p.render_line_cgb(&v0, &v1, &oam, &bg, &obj);
             if (ly as usize) < HEIGHT {
+                let mut allowed: Vec<[u8; 3]> = Vec::new();
+                for raw in [&bg_raw, &obj_raw] {
+                    for pair in raw.chunks(2) {
+                        let word = pair[0] as u16 | (pair[1] as u16) << 8;
+                        let ch = |v: u16| (v * 8 + v / 4) as u8;
+                        allowed.push([ch(word & 31), ch((word >> 5) & 31), ch((word >> 10) & 31)]);
+                    }
+                }
                 prop_assert_eq!(p.rgb.len(), WIDTH * HEIGHT * 3);
                 for (i, v) in p.rgb.iter().enumerate() {
-                    let y = i / 3 / WIDTH;
-                    if y != ly as usize {
+                    if i / 3 / WIDTH != ly as usize {
                         prop_assert_eq!(*v, 0);
-                    } else {
-                        prop_assert_eq!(*v, (*v >> 3) << 3 | (*v >> 3) >> 2);
                     }
+                }
+                for x in 0..WIDTH {
+                    prop_assert!(allowed.contains(&px(&p, x, ly as usize)), "x {}", x);
                 }
             } else {
                 prop_assert!(p.rgb.is_empty());

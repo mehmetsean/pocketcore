@@ -85,7 +85,7 @@ pub struct Header {
     pub rom_size: usize,
     /// RAM bytes.
     pub ram_size: usize,
-    /// Header byte 0x143 is 0x80 or 0xC0.
+    /// CGB flag.
     pub cgb: bool,
 }
 
