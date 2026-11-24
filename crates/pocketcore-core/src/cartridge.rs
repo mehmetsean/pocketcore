@@ -1,3 +1,4 @@
+use crate::rtc::{Rtc, RTC_BYTES};
 use std::fmt;
 
 const HEADER_END: usize = 0x150;
@@ -67,6 +68,10 @@ pub enum Mapper {
     RomOnly,
     /// MBC1.
     Mbc1,
+    /// MBC3.
+    Mbc3,
+    /// MBC5.
+    Mbc5,
 }
 
 /// Parsed header.
@@ -94,6 +99,9 @@ pub struct Cartridge {
     bank_low: u8,
     bank_high: u8,
     mode: bool,
+    rom_bank: u16,
+    ram_bank: u8,
+    rtc: Option<Rtc>,
 }
 
 fn checksum(rom: &[u8]) -> u8 {
@@ -137,11 +145,19 @@ impl Cartridge {
             });
         }
         let kind = rom[0x147];
-        let (mapper, has_ram, battery) = match kind {
-            0x00 => (Mapper::RomOnly, false, false),
-            0x01 => (Mapper::Mbc1, false, false),
-            0x02 => (Mapper::Mbc1, true, false),
-            0x03 => (Mapper::Mbc1, true, true),
+        let (mapper, has_ram, battery, timer) = match kind {
+            0x00 => (Mapper::RomOnly, false, false, false),
+            0x01 => (Mapper::Mbc1, false, false, false),
+            0x02 => (Mapper::Mbc1, true, false, false),
+            0x03 => (Mapper::Mbc1, true, true, false),
+            0x0F => (Mapper::Mbc3, false, true, true),
+            0x10 => (Mapper::Mbc3, true, true, true),
+            0x11 => (Mapper::Mbc3, false, false, false),
+            0x12 => (Mapper::Mbc3, true, false, false),
+            0x13 => (Mapper::Mbc3, true, true, false),
+            0x19 => (Mapper::Mbc5, false, false, false),
+            0x1A => (Mapper::Mbc5, true, false, false),
+            0x1B => (Mapper::Mbc5, true, true, false),
             _ => return Err(CartError::Unsupported(kind)),
         };
         let rom_len = rom_size(rom[0x148])?;
@@ -174,6 +190,9 @@ impl Cartridge {
             bank_low: 1,
             bank_high: 0,
             mode: false,
+            rom_bank: 1,
+            ram_bank: 0,
+            rtc: if timer { Some(Rtc::new()) } else { None },
         })
     }
 
@@ -192,6 +211,18 @@ impl Cartridge {
         self.battery
     }
 
+    /// Set time.
+    pub fn set_time(&mut self, unix_seconds: u64) {
+        if let Some(rtc) = self.rtc.as_mut() {
+            rtc.set_time(unix_seconds);
+        }
+    }
+
+    /// Has clock.
+    pub fn has_rtc(&self) -> bool {
+        self.rtc.is_some()
+    }
+
     fn rom_banks(&self) -> usize {
         self.rom.len() / BANK
     }
@@ -204,10 +235,11 @@ impl Cartridge {
         if !self.ram_on || self.ram.is_empty() {
             return None;
         }
-        let bank = if self.mode {
-            self.bank_high as usize
-        } else {
-            0
+        let bank = match self.mapper {
+            Mapper::Mbc1 if self.mode => self.bank_high as usize,
+            Mapper::Mbc3 if self.ram_bank > 3 => return None,
+            Mapper::Mbc3 | Mapper::Mbc5 => self.ram_bank as usize,
+            _ => 0,
         };
         let banks = self.ram.len().div_ceil(RAM_BANK);
         Some((bank % banks) * RAM_BANK + (addr as usize & (RAM_BANK - 1)))
@@ -228,14 +260,61 @@ impl Cartridge {
                 let bank = match self.mapper {
                     Mapper::RomOnly => 1,
                     Mapper::Mbc1 => ((self.bank_high as usize) << 5) | self.bank_low as usize,
+                    Mapper::Mbc3 | Mapper::Mbc5 => self.rom_bank as usize,
                 };
                 self.rom[self.rom_index(bank, addr)]
             }
             0xA000..=0xBFFF => match self.ram_index(addr) {
                 Some(i) => self.ram[i],
-                None => 0xFF,
+                None => self.rtc_read(),
             },
             _ => 0xFF,
+        }
+    }
+
+    fn rtc_selected(&self) -> bool {
+        self.mapper == Mapper::Mbc3 && self.ram_on && (8..=0x0C).contains(&self.ram_bank)
+    }
+
+    fn rtc_read(&self) -> u8 {
+        match (&self.rtc, self.rtc_selected()) {
+            (Some(rtc), true) => rtc.read(self.ram_bank),
+            _ => 0xFF,
+        }
+    }
+
+    fn write_mbc1(&mut self, addr: u16, value: u8) {
+        match addr {
+            0x2000..=0x3FFF => {
+                let low = value & 0x1F;
+                self.bank_low = if low == 0 { 1 } else { low };
+            }
+            0x4000..=0x5FFF => self.bank_high = value & 0x03,
+            _ => self.mode = value & 1 == 1,
+        }
+    }
+
+    fn write_mbc3(&mut self, addr: u16, value: u8) {
+        match addr {
+            0x2000..=0x3FFF => {
+                let bank = value & 0x7F;
+                self.rom_bank = if bank == 0 { 1 } else { bank as u16 };
+            }
+            0x4000..=0x5FFF => self.ram_bank = value,
+            _ => {
+                if let Some(rtc) = self.rtc.as_mut() {
+                    rtc.latch(value);
+                }
+            }
+        }
+    }
+
+    fn write_mbc5(&mut self, addr: u16, value: u8) {
+        match addr {
+            0x2000..=0x2FFF => self.rom_bank = (self.rom_bank & 0x100) | value as u16,
+            0x3000..=0x3FFF => self.rom_bank = (self.rom_bank & 0xFF) | ((value as u16 & 1) << 8),
+            0x4000..=0x5FFF => self.ram_bank = value & 0x0F,
+            _ => {}
         }
     }
 
@@ -244,15 +323,19 @@ impl Cartridge {
         match addr {
             0x0000..=0x7FFF if self.mapper == Mapper::RomOnly => {}
             0x0000..=0x1FFF => self.ram_on = value & 0x0F == 0x0A,
-            0x2000..=0x3FFF => {
-                let low = value & 0x1F;
-                self.bank_low = if low == 0 { 1 } else { low };
-            }
-            0x4000..=0x5FFF => self.bank_high = value & 0x03,
-            0x6000..=0x7FFF => self.mode = value & 1 == 1,
+            0x2000..=0x7FFF => match self.mapper {
+                Mapper::Mbc3 => self.write_mbc3(addr, value),
+                Mapper::Mbc5 => self.write_mbc5(addr, value),
+                _ => self.write_mbc1(addr, value),
+            },
             0xA000..=0xBFFF => {
                 if let Some(i) = self.ram_index(addr) {
                     self.ram[i] = value;
+                } else if self.rtc_selected() {
+                    let reg = self.ram_bank;
+                    if let Some(rtc) = self.rtc.as_mut() {
+                        rtc.write(reg, value);
+                    }
                 }
             }
             _ => {}
@@ -261,18 +344,29 @@ impl Cartridge {
 
     /// Copy RAM.
     pub fn save_ram(&self) -> Vec<u8> {
-        self.ram.clone()
+        let mut out = self.ram.clone();
+        if let Some(rtc) = &self.rtc {
+            out.extend_from_slice(&rtc.to_bytes());
+        }
+        out
     }
 
     /// Load RAM.
     pub fn load_ram(&mut self, data: &[u8]) -> Result<(), CartError> {
-        if data.len() != self.ram.len() {
+        let extra = if self.rtc.is_some() { RTC_BYTES } else { 0 };
+        if data.len() != self.ram.len() + extra {
             return Err(CartError::SaveLength {
-                expected: self.ram.len(),
+                expected: self.ram.len() + extra,
                 found: data.len(),
             });
         }
-        self.ram.copy_from_slice(data);
+        let (ram, clock) = data.split_at(self.ram.len());
+        self.ram.copy_from_slice(ram);
+        if let Some(rtc) = self.rtc.as_mut() {
+            let mut bytes = [0u8; RTC_BYTES];
+            bytes.copy_from_slice(clock);
+            rtc.load_bytes(&bytes);
+        }
         Ok(())
     }
 }
@@ -363,8 +457,8 @@ mod tests {
             Err(CartError::BadChecksum { .. })
         ));
         assert_eq!(
-            Cartridge::parse(&build(0x13, 0, 0)).unwrap_err(),
-            CartError::Unsupported(0x13)
+            Cartridge::parse(&build(0x20, 0, 0)).unwrap_err(),
+            CartError::Unsupported(0x20)
         );
         assert_eq!(
             Cartridge::parse(&build(0, 9, 0)).unwrap_err(),
@@ -421,8 +515,8 @@ mod tests {
                 "header declares 32768 bytes, image has 7".to_string(),
             ),
             (
-                CartError::Unsupported(0x13),
-                "cartridge type 0x13 is not supported".to_string(),
+                CartError::Unsupported(0x20),
+                "cartridge type 0x20 is not supported".to_string(),
             ),
             (
                 CartError::SaveLength {
@@ -612,6 +706,18 @@ mod tests {
         let mut r = Cartridge::parse(&build(0, 0, 0)).unwrap();
         assert!(r.load_ram(&[]).is_ok());
         assert!(r.load_ram(&[1]).is_err());
+    }
+
+    #[test]
+    fn two_bank_rom_with_low_126_wraps_to_bank_zero() {
+        let mut rom = build(1, 0, 0);
+        tag(&mut rom);
+        let mut c = Cartridge::parse(&rom).unwrap();
+        c.write(0x2000, 126);
+        c.write(0x4000, 0);
+        assert_eq!(tagged(&c, 0x4000), MARK0);
+        c.write(0x6000, 1);
+        assert_eq!(tagged(&c, 0x0000), MARK0);
     }
 
     proptest! {

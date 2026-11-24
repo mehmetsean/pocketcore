@@ -6,6 +6,7 @@ mod cartridge;
 mod cpu;
 mod ppu;
 mod regs;
+mod rtc;
 mod sysbus;
 mod timer;
 
