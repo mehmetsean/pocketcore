@@ -24,4 +24,6 @@ Passed 0 of 0.
 
 ROM integrity is not pinned yet: `scripts/suites.sha256` has no hashes, so a result cannot be tied to an exact ROM file.
 
+CGB mode: no CGB test ROM has been run. The only CGB picture check is `cgb_sprite_scene_hash_matches_a_hand_built_picture` in `crates/pocketcore-cli/tests/run.rs`, run with `cargo test -p pocketcore-cli --test run`.
+
 Limits: no boot ROM, the registers are set to the documented post-boot values (ADR 3). Serial is read by the runner, not by the core (ADR 14). The acid2 ROMs are not supported by the runner.

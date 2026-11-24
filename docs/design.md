@@ -97,7 +97,18 @@ Tests: `cgb/tests.rs` (palette index and auto-increment with a property test, ba
 
 Complexity: O(1) per register access, O(160) per line.
 
-The CLI hash covers the RGB buffer when the header selects CGB mode and the shade buffer otherwise. Open items: HDMA, the other CGB sprite rules, post-boot values and the speed switch pause.
+The CLI hash covers the RGB buffer when the header selects CGB mode and the shade buffer otherwise. Open items: post-boot values and the speed switch pause.
+
+## CGB part 2
+Problem: copy data into VRAM with FF51 to FF55 and finish the CGB sprite rules.
+
+Design (ADR 17):
+- `Hdma` in `hdma.rs` holds the five registers and a block counter and returns the next source and VRAM address. `SysBus` copies the 16 bytes. A general transfer copies all blocks at once and ticks 8 M-cycles per block (16 at double speed). An HBlank transfer copies one block each time `take_line_due` fires, after the CGB line is drawn.
+- The sprite rules live in `ppu/cgb_line.rs`: tile bank and palette from the OAM flags, lowest OAM index first, LCDC bit 0 as master priority.
+
+Tests: `hdma/tests.rs` (address masks, counts, cancel, wrap, a property test), `tests/hdma.rs` (bus copy against a plain model, stall length, HBlank dot, cancel, DMG mode), the two sprite order tests in `ppu/cgb_tests.rs` and `cgb_sprite_scene_hash_matches_a_hand_built_picture` in the CLI tests.
+
+Complexity: O(16) per block.
 
 ## Complexity
 Step is O(1) per instruction. Run is O(max steps).
