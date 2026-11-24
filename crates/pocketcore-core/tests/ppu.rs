@@ -272,15 +272,15 @@ fn bus_sets_vblank_and_stat_flags() {
 }
 
 #[test]
-fn bus_maps_registers_but_not_dma() {
+fn bus_maps_registers_and_dma_register() {
     let mut bus = SysBus::new();
     bus.write(0xFF42, 9);
     assert_eq!(bus.read(0xFF42), 9);
     assert_eq!(bus.read(0xFF41) & 0x80, 0x80);
-    bus.write(0xFF46, 0x33);
-    assert_eq!(bus.read(0xFF46), 0x33);
     bus.write(0xFF4D, 0x44);
     assert_eq!(bus.read(0xFF4D), 0x44);
+    bus.write(0xFF46, 0x33);
+    assert_eq!(bus.read(0xFF46), 0x33);
 }
 
 #[test]

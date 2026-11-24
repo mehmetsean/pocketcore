@@ -51,20 +51,20 @@ Problem: interrupts and later rendering need line and mode timing, driven by the
 
 Design (ADR 4):
 - `Ppu` keeps a dot counter and LY. The mode comes from the dot and LY, so there is no separate state to keep in sync. Registers LCDC, STAT, SCY, SCX, LY, LYC, BGP, OBP0, OBP1, WY and WX are stored; LY is read-only and STAT bits 0 to 2 are read-only. STAT bit 7 reads 1.
-- `tick_dot` moves one dot and returns IF bits (bit 0 VBlank, bit 1 STAT). `tick` runs 4 dots for one M-cycle. `SysBus` calls it after each access and maps FF40 to FF45 and FF47 to FF4B. FF46 (DMA) and FF4D and up stay plain memory.
+- `tick_dot` moves one dot and returns IF bits (bit 0 VBlank, bit 1 STAT). `tick` runs 4 dots for one M-cycle. `SysBus` calls it after each access and maps FF40 to FF45 and FF47 to FF4B. FF46 starts OAM DMA (ADR 6) and FF4D and up stay plain memory. After each tick the bus draws a due line from VRAM with `render_line` (ADR 5); `framebuffer` returns 160x144 shade indices.
 - The STAT line is recomputed after each dot and after each register write, and fires only on a rising edge.
 - `frames()` counts finished frames (one per VBlank) for later use.
 - The PPU starts with the LCD off; no post-boot register state is set yet.
 
 Options: see ADR 4.
 
-Tests: `crates/pocketcore-core/tests/ppu.rs` (mode boundaries at fixed dots, frame length, VBlank once per frame, LYC and STAT, rising edge, LCD off and on, STAT masks, naive model over 3 frames, seeded random pauses, bus wiring) and unit tests in `crates/pocketcore-core/src/ppu.rs`. proptest is not a dependency, so a seeded pseudo-random loop is used instead.
+Tests: `crates/pocketcore-core/tests/ppu.rs` (mode boundaries at fixed dots, frame length, VBlank once per frame, LYC and STAT, rising edge, LCD off and on, STAT masks, naive model over 3 frames, seeded random pauses, bus wiring) and unit tests in `crates/pocketcore-core/src/ppu.rs`. A proptest property in the same unit tests checks that render_line never panics and writes only its own row of the 160x144 buffer. `tests/dma.rs` runs an HRAM routine during DMA.
 
 Complexity: O(1) per dot.
 
 Open items:
 - STAT write bug (DMG) is not implemented.
-- Switch the seeded loop to proptest when it can be vendored.
+- Move the seeded pseudo-random loops in tests/ppu.rs to proptest.
 - LY reads 153 for all of line 153. Hardware is believed to read 0 from about dot 4; not checked yet.
 - STAT bit 5 or LYC=0 enabled before LCD on fires at once. Hardware is believed to differ; this is pinned by a test, not checked on hardware.
 - The first line after LCD on and the mode 2 STAT quirk at line 144 are simplified (see ADR 4).

@@ -1,7 +1,7 @@
 # Third party notices
 
 ## Dependencies
-None yet. Each future dependency will be listed here with its own license.
+Dev only: proptest and its own dependencies (test builds, never shipped). proptest is MIT OR Apache-2.0. The full list with licenses is in Cargo.lock; each crate keeps its own license.
 
 ## Documentation used as reference
 - Pan Docs (public hardware documentation). License: to be recorded after it is checked. No code is copied from it.
