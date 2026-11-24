@@ -4,7 +4,6 @@ version = "0.0.1"
 edition = "2021"
 publish = false
 license = "LicenseRef-Proprietary"
-license-file = "../LICENSE"
 
 [package.metadata]
 cargo-fuzz = true

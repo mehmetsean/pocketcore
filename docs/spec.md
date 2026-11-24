@@ -3,7 +3,7 @@
 Crate name: pocketcore. Fallback name: dotmatrixcore. A name is free when `cargo search <name>` lists no crate with that exact name. Record the run date and result in the PR description, not here.
 
 ## Problem
-A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a bounded way to practice low-level work: timing, memory maps, graphics and tests against a public standard, because public test ROMs give a pass or fail anyone can run. Other free emulators already exist for players, so pocketcore does not compete on features. It aims to be readable, typed, tested without ROMs in the repo, and measured. Planned check (PR 14): open `docs/results.md` and rerun `scripts/run_suites.sh` against your own copy of the test ROMs.
+A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a bounded way to practice low-level work: timing, memory maps, graphics and tests against a public standard, because public test ROMs give a pass or fail anyone can run. Other free emulators already exist for players, so pocketcore does not compete on features. It aims to be readable, typed, tested without ROMs in the repo, and measured. Planned check: open `docs/results.md` and rerun `scripts/run_suites.sh` against your own copy of the test ROMs.
 
 ## Users
 - Reader: an engineer who reads the README first, then one module in depth.
@@ -11,7 +11,7 @@ A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a boun
 - Commercial use needs a paid license, see LICENSE.
 
 ## Stack choice
-Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was not chosen: macOS CI runners cost more minutes than Linux runners. A small spike in PR 0 ran a hand-written program headless to confirm the plan; PR 1 replaced it with the real CPU base.
+Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was not chosen: macOS CI runners cost more minutes than Linux runners. A small first spike ran a hand-written program headless to confirm the plan; the real CPU base replaced it.
 
 ## MVP scope (in this order)
 1. Headless core crate `pocketcore-core`: SM83 CPU (all 245 base and 256 CB opcodes, interrupts, HALT, the HALT bug, EI delay), memory bus with OAM DMA, timers (DIV, TIMA, falling-edge behavior), joypad, serial stub, post-boot register state set directly (no boot ROM, no logo bitmap).
@@ -36,9 +36,9 @@ No boot ROM, no Nintendo logo data, no commercial ROMs anywhere (repo, CI, demo,
 Per M-cycle cost is O(1) for CPU, bus, timers and DMA, O(1) amortized for PPU dot work, O(1) per audio sample. A frame is 70,224 dots (17,556 M-cycles). Rewind stores one snapshot per N frames in a ring buffer, memory O(B x S) for B buffered snapshots of size S (size measured by the rewind benchmark, not estimated here). Snapshot and restore are O(S).
 
 ## Benchmark
-`cargo bench` (criterion) and `scripts/bench.sh`, reporting median of 5 runs on the machine named in the output:
-- Baseline N1: a deliberately naive interpreter in `benches/naive.rs` (one `Vec<u8>` memory, no bus ticking, CPU only, table of boxed closures). It shows the cost of exact timing and the gain of the chosen dispatch.
-- Metrics: CPU-only instructions per second on a fixed synthetic program (hand-assembled in the bench file, no ROM), full-system frames per second on that program with the PPU on, snapshot and restore time, rewind memory per 10 seconds.
+`cargo bench` (a plain std timer, ADR 14) and `scripts/bench.sh`, reporting median of 5 runs on the machine named in the output:
+- Baseline N1: a deliberately naive interpreter in `crates/pocketcore-cli/benches/naive.rs` (one `Vec<u8>` memory, no bus ticking, CPU only, table of boxed closures). It shows the cost of exact timing. The benchmark does not measure a dispatch gain.
+- Metrics: CPU-only instructions per second on a fixed synthetic program (hand-assembled in the bench file, no ROM) and full-system frames per second on that program with the PPU on are measured. Snapshot and restore time and rewind memory per 10 seconds are planned with the snapshot feature.
 - Result goes to docs/benchmark.md with CPU model, rustc version and command. No timing limits in CI; CI only checks that the bench builds. README quotes only numbers produced by the script.
 
 ## Test plan (ROM-free repo)
@@ -47,9 +47,9 @@ Policy: no ROM, boot ROM or test ROM bytes are committed. No test ROM is bundled
 - Property tests (proptest): no panic for any 64 KB random memory image run for 10,000 steps; INC then DEC restores a register and the right flags; ADD then SUB round trip on A; PUSH then POP round trip; DAA matches a slow reference for all A, flag inputs; snapshot then restore then run equals running straight through (determinism); same seed bytes give identical framebuffer hashes; cartridge bank wrap-around for every MBC and ROM size; save RAM round trip; PPU never writes outside the 160x144 buffer; timer falling-edge model equals a naive bit-level model.
 - Unit tests: header checksum and size validation (reject bad input with typed errors), MBC1 mode switch, MBC3 RTC latch, MBC5 9-bit bank, interrupt priority, HALT bug, OAM DMA bus blocking, STAT blocking quirk, CGB palette auto-increment.
 - Hand-assembled mini ROMs built in test code (a few bytes in a Rust array, not a file) for end-to-end checks such as a loop that writes a tile and expects a framebuffer hash.
-- Local-only suite runner: `scripts/run_suites.sh /path/to/your/test-roms` runs Blargg, Mooneye and the acid2 ROMs the user supplies, using the serial output or the Mooneye register signature, and writes a pass table to `docs/results.md` format. Skips cleanly when the folder is missing. Ignored by CI unless a maintainer sets the path. Pinned file hashes in `scripts/suites.sha256` let anyone confirm they have the same ROMs; the hash list contains no ROM data.
-- Regression: golden framebuffer and audio hashes for the mini ROMs; every fixed bug adds a case. Fuzz target (cargo-fuzz) on cartridge parse and CPU step, run locally and for a short time in CI.
-- CI: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `cargo doc` with warnings denied, wasm build, cargo-deny for licenses, the browser check for the demo.
+- Local-only suite runner: `scripts/run_suites.sh /path/to/your/test-roms` runs the Blargg and Mooneye ROMs the user supplies, using the serial output or the Mooneye register signature, and prints a pass table in `docs/results.md` format. The acid2 ROMs need a picture comparison and are planned. A missing folder returns the file exit code; `--skip-missing` skips with exit 0. CI does not run it. Pinned file hashes in `scripts/suites.sha256` are planned to let anyone confirm they have the same ROMs; the file has no hashes yet, and the hash list is planned to contain no ROM data.
+- Regression: golden framebuffer and audio hashes for the mini ROMs; every fixed bug adds a case. A cargo-fuzz target for cartridge parse exists and is run locally. A CPU step target and a short CI run are planned.
+- CI runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` and `cargo bench -p pocketcore-cli --no-run`. `cargo doc` with warnings denied is run locally. `cargo doc` in CI, a wasm build, cargo-deny for licenses and the browser check for the demo are planned.
 
 ## Demo plan
 Static page in `site/`, wasm build of the core with a canvas, keyboard and touch controls. It has no ROM: it ships a tiny hand-assembled homebrew-style program written for this repo (a few hundred bytes, source in `demo/`, all rights reserved, bytes built by a script from text) showing sprites, scrolling, a palette cycle and a tone. A "load your ROM" button reads a file the user picks; it never leaves the browser (CSP limits connections to the Pages origin). Panels: registers, disassembly, tile viewer, frame time. Banner: "Demo program is original. Load only ROMs you own." Design tokens shared with other demos, labels on every control, keyboard operable, works on a phone. `tools/browser-check` must print RESULT: PASS at desktop and phone sizes. Two PNG screenshots of the demo program under docs/screenshots, cleaned with png_meta.py.
@@ -84,10 +84,10 @@ Static page in `site/`, wasm build of the core with a canvas, keyboard and touch
 10. Web frontend first; native Mac app deferred.
 
 ## License
-All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of prompts/LICENSE_TEMPLATE.txt with the creation year. Cargo metadata: `license = "LicenseRef-Proprietary"` and `license-file = "LICENSE"`, `publish = false` until Mehmet decides on crates.io. README License section with the standard text and the LinkedIn link. No GPL or other copyleft code copied or linked; reference only public documentation (Pan Docs and similar) and note it in THIRD_PARTY_NOTICES.md with each dependency's own license. cargo-deny blocks copyleft dependencies. Outside code contributions are not accepted; bug reports by issue are fine.
+All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of prompts/LICENSE_TEMPLATE.txt with the creation year. Cargo metadata: `license = "LicenseRef-Proprietary"` (Cargo has no `license-files` key, and setting `license-file` as well makes cargo warn), `publish = false` until Mehmet decides on crates.io. README License section with the standard text and the LinkedIn link. No GPL or other copyleft code copied or linked; reference only public documentation (Pan Docs and similar) and note it in THIRD_PARTY_NOTICES.md with each dependency's own license. cargo-deny is planned to block copyleft dependencies. Outside code contributions are not accepted; bug reports by issue are fine.
 
 ## Liability
 README and demo footer: "Not affiliated with or endorsed by Nintendo. Trademarks belong to their owners. No ROMs, boot ROMs or firmware are included or downloaded; use only software you own or that is freely licensed. Provided as is, no warranty." Technical docs say "DMG and CGB hardware". No console names, logos, logo bitmaps or boot code in the name, icon, art or store text. Test ROM licenses recorded in THIRD_PARTY_NOTICES.md; unverified ones stay external.
 
 ## Honest limits
-Will not pass every Mooneye test; the results table shows each pass and fail with the reason. It has not been compared with other emulators for accuracy. Audio accuracy is approximate in v0.1. Speed numbers come from one machine.
+Does not pass every Mooneye test; the results table shows each pass and fail with the reason. It has not been compared with other emulators for accuracy. Audio accuracy is approximate in v0.1. Speed numbers come from one machine.

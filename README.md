@@ -1,6 +1,6 @@
 # pocketcore
 
-A from-scratch emulator core for the 1989 DMG handheld and its CGB successor, written in Rust. Status: scaffold (v0.0.1). The CPU, interrupts, timers, PPU timing and DMG drawing (background, window, sprites) exist; a cartridge module covers header parse, ROM only, MBC1, MBC3 with a clock, MBC5 and battery RAM as plain bytes. There is no audio yet.
+A from-scratch emulator core for the 1989 DMG handheld and its CGB successor, written in Rust. Status: scaffold (v0.0.1). The CPU, interrupts, timers, PPU timing and DMG drawing (background, window, sprites) exist; a cartridge module covers header parse, ROM only, MBC1, MBC3 with a clock, MBC5 and battery RAM as plain bytes. A command line runner (`pocketcore-cli`) runs one ROM headless or a folder of test ROMs, and a benchmark compares the core with a naive baseline. There is no audio yet.
 
 ## Why
 Public test ROMs give a pass or fail that anyone can run. That makes an emulator a good way to show timing, memory map and test discipline. Other free emulators already exist for players, so this project aims to be readable, typed, tested without ROMs in the repo, and measured. Plan: `docs/spec.md`.
@@ -10,9 +10,24 @@ Public test ROMs give a pass or fail that anyone can run. That makes an emulator
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-cargo run -p pocketcore-cli
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+cargo bench -p pocketcore-cli --bench core
+shellcheck scripts/*.sh
 (cd fuzz && cargo check)
 ```
+
+Run these commands before a push. Locally the full list above is run. CI runs fmt, clippy and test, and only builds the bench (`cargo bench --no-run`); its job is gated to public repositories.
+
+## Command line
+```
+cargo run --release -p pocketcore-cli -- run game.gb --frames 120 --save game.sav
+cargo run --release -p pocketcore-cli -- suite /path/to/your/test-roms
+scripts/run_suites.sh --skip-missing /path/to/your/test-roms
+scripts/run_suites.sh /path/to/your/test-roms
+scripts/bench.sh
+```
+
+`run` starts from the documented post-boot registers, runs the given number of frames (default 60) and prints the title, the M-cycles run, an FNV-1a 64 bit hash of the 160x144 shade buffer and the serial output. With `--save` it loads the file if it exists and writes the battery RAM after the run, as plain bytes. A cartridge without a battery skips the save. `suite` runs every `.gb` file in a folder you supply (Blargg serial text or the Mooneye register signature) and prints a markdown table. A missing folder returns exit code 3; with `--skip-missing` it prints a skip line and returns 0. `suite` has no total time cap: it runs up to the frame cap for every ROM, so a large folder takes a long time. Limits: `--frames` is at most 1,000,000, a ROM is at most 8 MiB, a save is at most 128 KiB, and serial output is kept up to 64 KiB. `--save` must not be the ROM file or a symlink, and the save is written to a temporary file and renamed. `suite` skips symlinks and folders. Exit codes: 0 ok, 2 usage, 3 file, 4 bad ROM, 5 bad save. `suite` reports a bad ROM as a row in the table and still exits 0, so read the table, not only the exit code. See `docs/results.md` and `docs/benchmark.md`; both say what was run.
 
 The cartridge fuzz target needs nightly Rust and cargo-fuzz: `cargo fuzz run cartridge_parse` from the repo root. It is not run in CI. To check that it builds: `cd fuzz && cargo check`.
 
@@ -25,9 +40,11 @@ The cartridge fuzz target needs nightly Rust and cargo-fuzz: `cargo fuzz run car
 - The timer models the falling edge, the one cycle TIMA reload delay and a TIMA write that cancels the reload, and the reload cycle that ignores TIMA writes. Other edge cases are not modeled.
 - `SysBus` is flat memory plus timer, PPU timing, IE and IF. OAM DMA exists. A cartridge is optional: without one, 0x0000 to 0x7FFF and 0xA000 to 0xBFFF are flat memory. There is no joypad yet.
 - The PPU draws each line once, when mode 3 ends, from the register values at that dot. Mid-line register writes, sprite fetch penalties and the WX 0 to 6 glitches are not modeled, and mode 3 is fixed at 172 dots. The sprite drawing is the sprite half of spec item 7; mini-ROM golden hashes are not done yet. Sprite rules are checked by hand-made vectors only, not by a public test ROM. DMG only, no CGB colors. The first line after LCD on and the STAT quirks at line 144 are simplified.
-- It does not pass every public timing test, and it has not been compared with other free emulators for accuracy yet. Results are planned to be listed per test in `docs/results.md`.
+- It does not pass every public timing test, and it has not been compared with other free emulators for accuracy yet. `docs/results.md` has an empty table because no test ROM has been run yet.
 - HALT wake adds no extra cycle. IF is cleared before the push. STOP wakes on any enabled interrupt whatever IME is.
 - Cartridges: ROM only, MBC1 (types 0x00 to 0x03), MBC3 with a clock (0x0F to 0x13) and MBC5 (0x19 to 0x1B) are supported. The frontend gives the clock its time with `Cartridge::set_time`. Rumble types (0x1C to 0x1E) and the other types return `CartError::Unsupported`. The clock bytes are appended to the save in this project's own layout (ADR 13). MBC1 multicart wiring is not modeled. RAM size code 0x01 (2 KB) returns `CartError::BadRamSize`. Echo RAM and the unused 0xFEA0 range are plain memory, and a test checks that echo RAM is not mirrored.
+- The CLI reads serial output by checking 0xFF01 and 0xFF02 after each step. There is no serial interrupt, and the MBC3 clock gets no time from the CLI. `scripts/suites.sha256` holds no hashes yet, so ROM integrity is not pinned.
+- The benchmark uses one 15 byte program on one machine. The core CPU-only row runs at about 0.55 of the naive baseline (190.4 against 344.6 million instructions per second, median of 3 runs). Absolute numbers vary 20 to 30 percent between runs, so only the ordering and ratios in `docs/benchmark.md` are the claim.
 - Not published to crates.io.
 
 ## Legal
