@@ -7,6 +7,5 @@ version = "0.0.1"
 edition = "2021"
 publish = false
 license = "LicenseRef-Proprietary"
-rust-version = "1.85"
 authors = ["Mehmet Tuzunkan"]
 repository = "https://github.com/mehmetsean/pocketcore"
