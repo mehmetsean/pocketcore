@@ -33,7 +33,7 @@ fn hram_routine_runs_during_dma_and_io_is_blocked() {
     }
     bus.mem[0xC100] = 0x42;
     bus.mem[0x0150] = 0x77;
-    bus.mem[0xFF80..0xFF80 + ROUTINE.len()].copy_from_slice(&ROUTINE);
+    bus.mem[0xFF80..0xFF80 + ROUTINE.len()].copy_from_slice(ROUTINE);
     let mut cpu = Cpu::new();
     cpu.regs.pc = 0xFF80;
     cpu.run(&mut bus, 1000);
