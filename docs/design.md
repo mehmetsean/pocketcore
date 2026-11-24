@@ -47,7 +47,7 @@ Complexity: step, dispatch and timer tick are O(1).
 ## PPU timing
 This covers the timing half of the PPU part 1 item (item 6) in docs/spec.md. Background and window drawing is the other half.
 
-Problem: interrupts and later rendering need exact line and mode timing, driven by the bus.
+Problem: interrupts and later rendering need line and mode timing, driven by the bus.
 
 Design (ADR 4):
 - `Ppu` keeps a dot counter and LY. The mode comes from the dot and LY, so there is no separate state to keep in sync. Registers LCDC, STAT, SCY, SCX, LY, LYC, BGP, OBP0, OBP1, WY and WX are stored; LY is read-only and STAT bits 0 to 2 are read-only. STAT bit 7 reads 1.
@@ -58,15 +58,16 @@ Design (ADR 4):
 
 Options: see ADR 4.
 
-Tests: `tests/ppu.rs` (exact mode boundaries, frame length, VBlank once per frame, LYC and STAT, rising edge, LCD off and on, STAT masks, naive model over 3 frames, seeded random pauses, bus wiring) and unit tests in `src/ppu.rs`. proptest is not a dependency, so a seeded pseudo-random loop is used instead.
+Tests: `crates/pocketcore-core/tests/ppu.rs` (mode boundaries at fixed dots, frame length, VBlank once per frame, LYC and STAT, rising edge, LCD off and on, STAT masks, naive model over 3 frames, seeded random pauses, bus wiring) and unit tests in `crates/pocketcore-core/src/ppu.rs`. proptest is not a dependency, so a seeded pseudo-random loop is used instead.
 
 Complexity: O(1) per dot.
 
 Open items:
 - STAT write bug (DMG) is not implemented.
 - Switch the seeded loop to proptest when it can be vendored.
-- LY reads 153 for all of line 153; hardware reads 0 from about dot 4.
-- STAT bit 5 or LYC=0 enabled before LCD on fires at once; hardware differs (pinned by a test).
+- LY reads 153 for all of line 153. Hardware is believed to read 0 from about dot 4; not checked yet.
+- STAT bit 5 or LYC=0 enabled before LCD on fires at once. Hardware is believed to differ; this is pinned by a test, not checked on hardware.
+- The first line after LCD on and the mode 2 STAT quirk at line 144 are simplified (see ADR 4).
 
 ## Complexity
 Step is O(1) per instruction. Run is O(max steps).
