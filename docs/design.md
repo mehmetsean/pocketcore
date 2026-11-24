@@ -106,7 +106,7 @@ Design (ADR 17):
 - `Hdma` in `hdma.rs` holds the five registers and a block counter and returns the next source and VRAM address. `SysBus` copies the 16 bytes. A general transfer copies all blocks at once and ticks 8 M-cycles per block (16 at double speed). An HBlank transfer copies one block each time `take_line_due` fires, after the CGB line is drawn.
 - The sprite rules live in `ppu/cgb_line.rs`: tile bank and palette from the OAM flags, lowest OAM index first, LCDC bit 0 as master priority.
 
-Tests: `hdma/tests.rs` (address masks, counts, cancel, wrap, a property test), `tests/hdma.rs` (bus copy against a plain model, stall length, HBlank dot, cancel, DMG mode), the two sprite order tests in `ppu/cgb_tests.rs` and `cgb_sprite_scene_hash_matches_a_hand_built_picture` in the CLI tests.
+Tests: `hdma/tests.rs` (address masks, counts, cancel, wrap, a property test), `tests/hdma.rs` (bus copy against a plain model, stall length, HBlank dot at line 143 and across the VBlank, double speed, LCD off, restart, cancel, VRAM bank source, DMG mode), two new sprite tests in `ppu/cgb_tests.rs` (`a_hidden_lower_index_sprite_still_blocks_a_higher_index_one` for priority order and `tall_sprite_bank_bit_applies_to_both_halves` for the tile bank), and `cgb_sprite_scene_hash_matches_a_hand_built_picture` in the CLI tests.
 
 Complexity: O(16) per block.
 

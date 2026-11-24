@@ -179,11 +179,160 @@ fn registers_are_plain_memory_in_dmg_mode() {
 #[test]
 fn oam_dma_blocks_hdma_register_writes() {
     let mut b = bus(0x80);
+    fill(&mut b, 0xC000, 64);
+    regs(&mut b, 0xC000, 0x8000);
     b.write(0xFF46, 0xC0);
     b.idle();
     b.write(0xFF55, 0x00);
+    for _ in 0..170 {
+        b.idle();
+    }
     assert_eq!(b.read(0xFF55), 0xFF);
+    assert_eq!(b.mem[0x8000], 0);
     assert_eq!(b.cgb.vram1()[0], 0);
+    b.write(0xFF55, 0x00);
+    assert_eq!(b.mem[0x8000], 1);
+}
+
+fn at(b: &mut SysBus, ly: u8, dot: u32) {
+    while !(b.ppu.read(0xFF44) == ly && b.ppu.dot() >= dot) {
+        b.idle();
+    }
+}
+
+#[test]
+fn hblank_block_lands_at_dot_252_of_line_143() {
+    let mut b = bus(0x80);
+    fill(&mut b, 0xC000, 64);
+    regs(&mut b, 0xC000, 0x8000);
+    b.write(0xFF40, 0x91);
+    at(&mut b, 143, 0);
+    b.write(0xFF55, 0x80);
+    at(&mut b, 143, 248);
+    assert_eq!(b.mem[0x8000], 0);
+    at(&mut b, 143, 252);
+    assert_eq!(b.mem[0x8000], 1);
+    assert_eq!(b.mem[0x800F], 16);
+    assert_eq!(b.read(0xFF55), 0xFF);
+}
+
+#[test]
+fn hblank_transfer_waits_through_vblank_after_line_143() {
+    let mut b = bus(0x80);
+    fill(&mut b, 0xC000, 64);
+    regs(&mut b, 0xC000, 0x8000);
+    b.write(0xFF40, 0x91);
+    at(&mut b, 143, 0);
+    b.write(0xFF55, 0x81);
+    at(&mut b, 143, 252);
+    assert_eq!(b.mem[0x8000], 1);
+    assert_eq!(b.mem[0x8010], 0);
+    assert_eq!(b.read(0xFF55), 0x00);
+    at(&mut b, 0, 248);
+    assert_eq!(b.mem[0x8010], 0);
+    assert_eq!(b.read(0xFF55), 0x00);
+    at(&mut b, 0, 252);
+    assert_eq!(b.mem[0x8010], 17);
+    assert_eq!(b.mem[0x801F], 32);
+    assert_eq!(b.read(0xFF55), 0xFF);
+}
+
+#[test]
+fn hblank_blocks_land_at_dot_252_at_double_speed() {
+    let mut b = bus(0x80);
+    fill(&mut b, 0xC000, 64);
+    b.write(0xFF4D, 1);
+    b.cgb.switch_speed();
+    regs(&mut b, 0xC000, 0x8000);
+    b.write(0xFF40, 0x91);
+    b.write(0xFF55, 0x81);
+    at(&mut b, 0, 248);
+    assert_eq!(b.mem[0x8000], 0);
+    at(&mut b, 0, 252);
+    assert_eq!(b.mem[0x8000], 1);
+    assert_eq!(b.mem[0x8010], 0);
+    for _ in 0..227 {
+        b.idle();
+    }
+    assert_eq!(b.mem[0x8010], 0);
+    b.idle();
+    assert_eq!(b.mem[0x8010], 17);
+    assert_eq!(b.read(0xFF55), 0xFF);
+}
+
+#[test]
+fn lcd_off_mid_transfer_copies_nothing_until_it_is_on_again() {
+    let mut b = bus(0x80);
+    fill(&mut b, 0xC000, 64);
+    regs(&mut b, 0xC000, 0x8000);
+    b.write(0xFF40, 0x91);
+    b.write(0xFF55, 0x82);
+    at(&mut b, 0, 252);
+    assert_eq!(b.mem[0x8000], 1);
+    assert_eq!(b.mem[0x8010], 0);
+    b.write(0xFF40, 0x11);
+    for _ in 0..1000 {
+        b.idle();
+    }
+    assert_eq!(b.mem[0x8010], 0);
+    assert_eq!(b.read(0xFF55), 0x01);
+    b.write(0xFF40, 0x91);
+    at(&mut b, 0, 248);
+    assert_eq!(b.mem[0x8010], 0);
+    at(&mut b, 0, 252);
+    assert_eq!(b.mem[0x8010], 17);
+    assert_eq!(b.mem[0x8020], 0);
+    assert_eq!(b.read(0xFF55), 0x00);
+}
+
+#[test]
+fn hblank_write_with_bit_7_set_restarts_with_the_new_count() {
+    let mut b = bus(0x80);
+    fill(&mut b, 0xC000, 128);
+    regs(&mut b, 0xC000, 0x8000);
+    b.write(0xFF40, 0x91);
+    b.write(0xFF55, 0x83);
+    at(&mut b, 0, 252);
+    assert_eq!(b.mem[0x8000], 1);
+    assert_eq!(b.read(0xFF55), 0x02);
+    b.write(0xFF55, 0x81);
+    assert_eq!(b.read(0xFF55), 0x01);
+    at(&mut b, 1, 252);
+    assert_eq!(b.mem[0x8010], 17);
+    assert_eq!(b.read(0xFF55), 0x00);
+    at(&mut b, 2, 252);
+    assert_eq!(b.mem[0x8020], 33);
+    assert_eq!(b.read(0xFF55), 0xFF);
+    at(&mut b, 3, 252);
+    assert_eq!(b.mem[0x8030], 0);
+}
+
+#[test]
+fn general_write_while_an_hblank_transfer_waits_cancels_it_without_copying() {
+    let mut b = bus(0x80);
+    fill(&mut b, 0xC000, 64);
+    regs(&mut b, 0xC000, 0x8000);
+    b.write(0xFF40, 0x91);
+    b.write(0xFF55, 0x83);
+    let before = b.ppu.dot();
+    b.write(0xFF55, 0x01);
+    assert_eq!(b.ppu.dot() - before, 4);
+    assert_eq!(b.mem[0x8000], 0);
+    assert_eq!(b.read(0xFF55), 0x83);
+    at(&mut b, 1, 252);
+    assert_eq!(b.mem[0x8000], 0);
+}
+
+#[test]
+fn source_in_vram_bank_1_is_read_when_vbk_selects_it() {
+    let mut b = bus(0x80);
+    b.write(0xFF4F, 1);
+    b.write(0x8000, 0x77);
+    assert_eq!(b.mem[0x8000], 0);
+    regs(&mut b, 0x8000, 0x8100);
+    b.write(0xFF55, 0x00);
+    assert_eq!(b.cgb.vram1()[0x100], 0x77);
+    assert_eq!(b.mem[0x8100], 0);
 }
 
 proptest! {
