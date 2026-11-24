@@ -56,7 +56,7 @@ Design (ADR 4):
 
 Options: see ADR 4.
 
-Tests: `tests/ppu.rs` (exact mode boundaries, frame length, VBlank once per frame, LYC and STAT, rising edge, LCD off and on, STAT masks, naive model over 3 frames, seeded random pauses, bus wiring) and unit tests in `src/ppu.rs`. proptest is not in the offline cache, so a seeded pseudo-random loop is used instead.
+Tests: `tests/ppu.rs` (exact mode boundaries, frame length, VBlank once per frame, LYC and STAT, rising edge, LCD off and on, STAT masks, naive model over 3 frames, seeded random pauses, bus wiring) and unit tests in `src/ppu.rs`. proptest is not a dependency, so a seeded pseudo-random loop is used instead.
 
 Complexity: O(1) per dot.
 

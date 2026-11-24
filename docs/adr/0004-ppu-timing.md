@@ -3,7 +3,7 @@
 Status: accepted
 
 ## Context
-The PPU must raise VBlank and STAT interrupts and show modes and LY at the right dot. Pixel output comes later (PR 6 and 7).
+The PPU must raise VBlank and STAT interrupts and show modes and LY at the right dot. Pixel output comes in a later PR.
 
 ## Options
 - Scanline renderer: keep a dot counter, derive the mode from it, draw a whole line at once. Simple, O(1) per dot.
