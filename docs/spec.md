@@ -36,9 +36,9 @@ No boot ROM, no Nintendo logo data, no commercial ROMs anywhere (repo, CI, demo,
 Per M-cycle cost is O(1) for CPU, bus, timers and DMA, O(1) amortized for PPU dot work, O(1) per audio sample. A frame is 70,224 dots (17,556 M-cycles). Rewind stores one snapshot per N frames in a ring buffer, memory O(B x S) for B buffered snapshots of size S (size measured by the rewind benchmark, not estimated here). Snapshot and restore are O(S).
 
 ## Benchmark
-`cargo bench` (criterion) and `scripts/bench.sh`, reporting median of 5 runs on the machine named in the output:
-- Baseline N1: a deliberately naive interpreter in `benches/naive.rs` (one `Vec<u8>` memory, no bus ticking, CPU only, table of boxed closures). It shows the cost of exact timing and the gain of the chosen dispatch.
-- Metrics: CPU-only instructions per second on a fixed synthetic program (hand-assembled in the bench file, no ROM), full-system frames per second on that program with the PPU on, snapshot and restore time, rewind memory per 10 seconds.
+`cargo bench` (a plain std timer, ADR 14) and `scripts/bench.sh`, reporting median of 5 runs on the machine named in the output:
+- Baseline N1: a deliberately naive interpreter in `crates/pocketcore-cli/benches/naive.rs` (one `Vec<u8>` memory, no bus ticking, CPU only, table of boxed closures). It shows the cost of exact timing and the gain of the chosen dispatch.
+- Metrics: CPU-only instructions per second on a fixed synthetic program (hand-assembled in the bench file, no ROM) and full-system frames per second on that program with the PPU on are measured. Snapshot and restore time and rewind memory per 10 seconds are planned with the snapshot feature.
 - Result goes to docs/benchmark.md with CPU model, rustc version and command. No timing limits in CI; CI only checks that the bench builds. README quotes only numbers produced by the script.
 
 ## Test plan (ROM-free repo)
@@ -47,7 +47,7 @@ Policy: no ROM, boot ROM or test ROM bytes are committed. No test ROM is bundled
 - Property tests (proptest): no panic for any 64 KB random memory image run for 10,000 steps; INC then DEC restores a register and the right flags; ADD then SUB round trip on A; PUSH then POP round trip; DAA matches a slow reference for all A, flag inputs; snapshot then restore then run equals running straight through (determinism); same seed bytes give identical framebuffer hashes; cartridge bank wrap-around for every MBC and ROM size; save RAM round trip; PPU never writes outside the 160x144 buffer; timer falling-edge model equals a naive bit-level model.
 - Unit tests: header checksum and size validation (reject bad input with typed errors), MBC1 mode switch, MBC3 RTC latch, MBC5 9-bit bank, interrupt priority, HALT bug, OAM DMA bus blocking, STAT blocking quirk, CGB palette auto-increment.
 - Hand-assembled mini ROMs built in test code (a few bytes in a Rust array, not a file) for end-to-end checks such as a loop that writes a tile and expects a framebuffer hash.
-- Local-only suite runner: `scripts/run_suites.sh /path/to/your/test-roms` runs Blargg, Mooneye and the acid2 ROMs the user supplies, using the serial output or the Mooneye register signature, and writes a pass table to `docs/results.md` format. Skips cleanly when the folder is missing. Ignored by CI unless a maintainer sets the path. Pinned file hashes in `scripts/suites.sha256` let anyone confirm they have the same ROMs; the hash list contains no ROM data.
+- Local-only suite runner: `scripts/run_suites.sh /path/to/your/test-roms` runs the Blargg and Mooneye ROMs the user supplies, using the serial output or the Mooneye register signature, and prints a pass table in `docs/results.md` format. The acid2 ROMs need a picture comparison and are planned. Skips cleanly when the folder is missing. Ignored by CI unless a maintainer sets the path. Pinned file hashes in `scripts/suites.sha256` are planned to let anyone confirm they have the same ROMs; the file has no hashes yet, and the hash list is planned to contain no ROM data.
 - Regression: golden framebuffer and audio hashes for the mini ROMs; every fixed bug adds a case. Fuzz target (cargo-fuzz) on cartridge parse and CPU step, run locally and for a short time in CI.
 - CI: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `cargo doc` with warnings denied, wasm build, cargo-deny for licenses, the browser check for the demo.
 
@@ -90,4 +90,4 @@ All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of prompts/LICE
 README and demo footer: "Not affiliated with or endorsed by Nintendo. Trademarks belong to their owners. No ROMs, boot ROMs or firmware are included or downloaded; use only software you own or that is freely licensed. Provided as is, no warranty." Technical docs say "DMG and CGB hardware". No console names, logos, logo bitmaps or boot code in the name, icon, art or store text. Test ROM licenses recorded in THIRD_PARTY_NOTICES.md; unverified ones stay external.
 
 ## Honest limits
-Will not pass every Mooneye test; the results table shows each pass and fail with the reason. It has not been compared with other emulators for accuracy. Audio accuracy is approximate in v0.1. Speed numbers come from one machine.
+Does not pass every Mooneye test; the results table shows each pass and fail with the reason. It has not been compared with other emulators for accuracy. Audio accuracy is approximate in v0.1. Speed numbers come from one machine.

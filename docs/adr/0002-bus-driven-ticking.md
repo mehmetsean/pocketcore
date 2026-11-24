@@ -13,4 +13,4 @@ Timers, PPU and DMA must see the exact cycle of each CPU memory access. Public t
 Bus-driven. Every read and write on the bus ticks the other units.
 
 ## Consequences
-Speed is lower than catch-up. The benchmark (PR 8) measures the cost against a naive baseline. The PR 0 spike uses a flat memory and does not tick anything yet.
+Speed is lower than catch-up. `docs/benchmark.md` measures the cost against a naive baseline. The PR 0 spike uses a flat memory and does not tick anything yet.

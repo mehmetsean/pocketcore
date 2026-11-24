@@ -14,9 +14,9 @@ See `docs/spec.md`: timing model, PPU model and opcode dispatch each list option
 ## Chosen design
 Workspace with two crates:
 - `pocketcore-core`: library, `#![deny(missing_docs)]`.
-- `pocketcore-cli`: thin runner.
+- `pocketcore-cli`: `src/main.rs` is a thin wrapper; the logic is in the library part (`args`, `machine`, `suite`) so tests can call it. It uses only the standard library. Exit codes: 0 ok, 2 usage, 3 file, 4 bad ROM, 5 bad save.
 
-PR 0 contained a spike: a six opcode `Cpu` on a flat 64 KB memory, with a test that ran a 9 byte program. PR 1 replaced it with the register based CPU described below.
+The first commit contained a spike: a six opcode `Cpu` on a flat 64 KB memory, with a test that ran a 9 byte program. A later commit replaced it with the register based CPU described below.
 
 ## Spike complexity
 Spike step is O(1). Real costs are in the spec.
