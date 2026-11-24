@@ -8,7 +8,7 @@ fn blank_oam() -> Vec<u8> {
     vec![0; 160]
 }
 
-// screen x, screen y to OAM values
+// OAM entry
 fn put(oam: &mut [u8], i: usize, x: u8, y: u8, tile: u8, flags: u8) {
     oam[i * 4] = y + 16;
     oam[i * 4 + 1] = x + 8;
@@ -305,7 +305,22 @@ fn partly_visible_sprites_are_clipped_at_both_edges() {
 }
 
 #[test]
-fn y_range_covers_top_and_bottom_lines_only() {
+fn tall_sprite_partly_above_screen_shows_its_lower_rows() {
+    let mut v = vram();
+    tile(&mut v, 2, &[(0xFF, 0x00); 8]);
+    tile(&mut v, 3, &[(0x00, 0xFF); 8]);
+    let mut o = blank_oam();
+    o[0] = 8;
+    o[1] = 8;
+    o[2] = 2;
+    let mut p = ppu(0x87);
+    assert_eq!(draw(&mut p, &v, &o, 0)[0], 2);
+    assert_eq!(draw(&mut p, &v, &o, 7)[0], 2);
+    assert_eq!(draw(&mut p, &v, &o, 8)[0], 0);
+}
+
+#[test]
+fn sprite_above_screen_shows_only_its_last_row() {
     let mut v = vram();
     tile(&mut v, 1, &[(0xFF, 0x00); 8]);
     let mut o = blank_oam();
@@ -317,7 +332,7 @@ fn y_range_covers_top_and_bottom_lines_only() {
     assert_eq!(draw(&mut p, &v, &o, 1)[0], 0);
 }
 
-// FNV-1a over the frame bytes, simple and fixed, so the golden value can be rechecked by hand.
+// FNV-1a hash
 fn fnv1a(data: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in data {
@@ -369,5 +384,166 @@ fn golden_hash_of_hand_built_frame() {
     assert_eq!(fnv1a(&f), GOLDEN);
 }
 
-// Recompute with fnv1a over the 23,040 shade bytes if the frame or the rules change on purpose.
+// Regenerate golden
 const GOLDEN: u64 = 9916430769063717080;
+
+fn row_at(f: &[u8], x: usize, y: usize, n: usize) -> Vec<u8> {
+    f[y * WIDTH + x..y * WIDTH + x + n].to_vec()
+}
+
+// Hand derived
+#[test]
+fn hand_derived_pixels_of_hand_built_frame() {
+    let f = hand_built_frame();
+    assert_eq!(row_at(&f, 8, 0, 4), [1, 2, 1, 2]);
+    assert_eq!(row_at(&f, 0, 7, 8), [0; 8]);
+    assert_eq!(
+        row_at(&f, 7, 8, 14),
+        [0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 0]
+    );
+    assert_eq!(
+        row_at(&f, 7, 9, 14),
+        [0, 1, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 2, 0]
+    );
+    assert_eq!(
+        row_at(&f, 7, 10, 14),
+        [0, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0]
+    );
+    assert_eq!(row_at(&f, 8, 11, 12), [0, 2, 1, 1, 1, 1, 2, 2, 2, 2, 1, 0]);
+    assert_eq!(row_at(&f, 11, 12, 10), [0, 1, 1, 1, 1, 1, 1, 1, 1, 0]);
+    assert_eq!(row_at(&f, 11, 13, 10), [0, 1, 0, 0, 0, 0, 0, 0, 1, 0]);
+    assert_eq!(row_at(&f, 11, 14, 10), [0, 3, 3, 3, 3, 3, 3, 3, 3, 0]);
+    assert_eq!(row_at(&f, 11, 15, 10), [0, 0, 2, 1, 1, 1, 1, 2, 0, 0]);
+    assert_eq!(row_at(&f, 8, 16, 12), [0; 12]);
+    assert_eq!(row_at(&f, 99, 70, 10), [0, 1, 1, 1, 1, 1, 1, 1, 1, 0]);
+    assert_eq!(row_at(&f, 99, 71, 10), [0, 1, 0, 0, 0, 0, 0, 0, 1, 0]);
+    assert_eq!(row_at(&f, 99, 72, 10), [0, 3, 3, 3, 3, 3, 3, 3, 3, 0]);
+    assert_eq!(row_at(&f, 99, 73, 10), [0, 0, 2, 1, 1, 1, 1, 2, 0, 0]);
+    assert_eq!(row_at(&f, 99, 74, 10), [0; 10]);
+    for y in 139..144 {
+        assert_eq!(row_at(&f, 150, y, 10), [0; 10], "line {y}");
+    }
+}
+
+mod props {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn covered(o: &[u8], lcdc: u8, ly: u8) -> [bool; WIDTH] {
+        let h = if lcdc & 0x04 != 0 { 16 } else { 8 };
+        let mut c = [false; WIDTH];
+        for i in 0..40 {
+            let top = o[i * 4] as i32 - 16;
+            if (ly as i32) < top || (ly as i32) >= top + h {
+                continue;
+            }
+            for col in 0..8 {
+                let x = o[i * 4 + 1] as i32 - 8 + col;
+                if (0..WIDTH as i32).contains(&x) {
+                    c[x as usize] = true;
+                }
+            }
+        }
+        c
+    }
+
+    fn setup(lcdc: u8, bgp: u8, obp0: u8, obp1: u8) -> Ppu {
+        let mut p = Ppu::new();
+        p.write(0xFF40, lcdc);
+        p.write(0xFF47, bgp);
+        p.write(0xFF48, obp0);
+        p.write(0xFF49, obp1);
+        p
+    }
+
+    proptest! {
+        #[test]
+        fn obj_bit_off_equals_bg_only(
+            lcdc in any::<u8>(),
+            ly in 0u8..144,
+            v in proptest::collection::vec(any::<u8>(), 0x2000),
+            o in proptest::collection::vec(any::<u8>(), 160),
+        ) {
+            let lcdc = lcdc & !0x02;
+            let mut a = setup(lcdc, 0xE4, 0xE4, 0x1B);
+            let mut b = setup(lcdc, 0xE4, 0xE4, 0x1B);
+            let ra = draw(&mut a, &v, &o, ly);
+            let rb = draw(&mut b, &v, &blank_oam(), ly);
+            prop_assert_eq!(ra, rb);
+        }
+
+        #[test]
+        fn pixels_outside_sprite_spans_are_unchanged(
+            lcdc in any::<u8>(),
+            ly in 0u8..144,
+            bgp in any::<u8>(),
+            v in proptest::collection::vec(any::<u8>(), 0x2000),
+            o in proptest::collection::vec(any::<u8>(), 160),
+        ) {
+            let mut on = setup(lcdc | 0x02, bgp, 0xE4, 0x1B);
+            let mut off = setup(lcdc & !0x02, bgp, 0xE4, 0x1B);
+            let ra = draw(&mut on, &v, &o, ly);
+            let rb = draw(&mut off, &v, &o, ly);
+            let c = covered(&o, lcdc, ly);
+            for x in 0..WIDTH {
+                if !c[x] {
+                    prop_assert_eq!(ra[x], rb[x], "x {}", x);
+                }
+            }
+        }
+
+        #[test]
+        fn eleventh_sprite_never_changes_the_line(
+            lcdc in any::<u8>(),
+            ly in 0u8..144,
+            v in proptest::collection::vec(any::<u8>(), 0x2000),
+            xs in proptest::collection::vec(any::<u8>(), 11),
+            tiles in proptest::collection::vec(any::<u8>(), 11),
+            flags in proptest::collection::vec(any::<u8>(), 11),
+        ) {
+            let lcdc = lcdc | 0x02;
+            let mut o = blank_oam();
+            for i in 0..10 {
+                o[i * 4] = ly + 16;
+                o[i * 4 + 1] = xs[i];
+                o[i * 4 + 2] = tiles[i];
+                o[i * 4 + 3] = flags[i];
+            }
+            let mut a = setup(lcdc, 0xE4, 0xE4, 0x1B);
+            let mut b = setup(lcdc, 0xE4, 0xE4, 0x1B);
+            let ra = draw(&mut a, &v, &o, ly);
+            o[40] = ly + 16;
+            o[41] = xs[10];
+            o[42] = tiles[10];
+            o[43] = flags[10];
+            let rb = draw(&mut b, &v, &o, ly);
+            prop_assert_eq!(ra, rb);
+        }
+
+        #[test]
+        fn y_flip_twice_returns_the_original(
+            bytes in proptest::collection::vec(any::<u8>(), 16),
+            row in 0u8..8,
+            flags in any::<u8>(),
+        ) {
+            let flags = flags & 0x3F;
+            let mut v1 = vram();
+            let mut v2 = vram();
+            for r in 0..8 {
+                for k in 0..2 {
+                    v1[16 + r * 2 + k] = bytes[r * 2 + k];
+                    v2[16 + r * 2 + k] = bytes[(7 - r) * 2 + k];
+                }
+            }
+            let mut o1 = blank_oam();
+            put(&mut o1, 0, 20, 0, 1, flags);
+            let mut o2 = blank_oam();
+            put(&mut o2, 0, 20, 0, 1, flags | 0x40);
+            let mut a = setup(0x83, 0xE4, 0xE4, 0x1B);
+            let mut b = setup(0x83, 0xE4, 0xE4, 0x1B);
+            let ra = draw(&mut a, &v1, &o1, row);
+            let rb = draw(&mut b, &v2, &o2, row);
+            prop_assert_eq!(ra, rb);
+        }
+    }
+}

@@ -20,7 +20,7 @@ pub const WIDTH: usize = 160;
 /// Screen height.
 pub const HEIGHT: usize = 144;
 
-/// PPU timing, background, window and sprite drawing.
+/// PPU drawing.
 #[derive(Clone, Debug)]
 pub struct Ppu {
     lcdc: u8,

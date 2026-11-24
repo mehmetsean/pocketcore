@@ -19,4 +19,4 @@ Item 7 in docs/spec.md needs sprites (OBJ) in the framebuffer for DMG. ADR 5 dra
 - Sprites always use tile data at 0x8000, whatever LCDC bit 4 says.
 
 ## Consequences
-Cost is O(40) to pick sprites plus O(80) pixels at most per visible line, so O(1) per line. Sprite fetch penalties on mode 3 length are not modeled; mode 3 stays fixed. Writes to OAM, OBP0 or OBP1 during mode 3 apply from the next line. The rules above are written from public hardware documentation and are checked only by hand-made vectors in `crates/pocketcore-core/src/ppu/sprite_tests.rs`, not yet by a public test ROM.
+Cost is O(40) to pick sprites plus O(80) pixels at most per visible line, so O(1) per line. Sprite fetch penalties on mode 3 length are not modeled; mode 3 stays fixed. Writes to OAM, OBP0 or OBP1 during mode 3 apply from the next line. The rules above are checked only by hand-made vectors in `crates/pocketcore-core/src/ppu/sprite_tests.rs`, not yet by a public test ROM.

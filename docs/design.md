@@ -70,13 +70,13 @@ Open items:
 - The first line after LCD on and the mode 2 STAT quirk at line 144 are simplified (see ADR 4).
 
 ## PPU sprites
-This covers the sprite half of the PPU part 2 item (item 7) in docs/spec.md. Mini-ROM golden hashes are not done yet.
+This covers the sprite half of the PPU part 2 item (item 7) in docs/spec.md. Mini-ROM golden hashes are not done yet, so item 7 is not complete.
 
 Problem: draw OBJ on each line for DMG, with the 10 per line limit and the priority rules.
 
 Design (ADR 7): `render_line(vram, oam)` draws the background and window, then up to 10 sprites for the line, sorted by X then OAM index. Details and trade-offs are in the ADR.
 
-Tests: `crates/pocketcore-core/src/ppu/sprite_tests.rs` has hand-made vectors for position, enable bit, transparency, palettes, flips, 8x16, BG priority, priority order, the 10 limit and edge clipping, plus a golden hash of a hand-built frame (FNV-1a over the 23,040 shade bytes, with the hash function itself checked against known values). The proptest in `ppu.rs` now also feeds random OAM and palettes and checks that only the row for LY changes.
+Tests: `crates/pocketcore-core/src/ppu/sprite_tests.rs` has hand-made vectors for position, enable bit, transparency, palettes, flips, 8x16, BG priority, priority order, the 10 limit and edge clipping, plus a golden hash of a hand-built frame (FNV-1a over the 23,040 shade bytes, with the hash function itself checked against known values). The hash is a regression pin only: it proves the frame did not change, not that it is right. The pixels of that frame are also asserted by hand in `hand_derived_pixels_of_hand_built_frame`, worked out from the rules on paper: the overlap of sprites 0 and 1 (lines 8 to 11), the BG priority sprite 2 (lines 12 to 15, over background color 0 so nothing is hidden), the X flip sprite 1, the Y flip sprite 3 clipped at the bottom (only transparent rows of its flipped tile are visible, so lines 139 to 143 stay 0), the OBP1 sprite 1 and the X flip sprite 4 (lines 70 to 73), plus the two background rows. Sprite property tests (proptest) check that LCDC bit 1 off equals a background only row, that pixels outside sprite spans match a sprites off render, that an 11th sprite on a line changes nothing, and that Y flip applied to a reversed tile returns the original. The proptest in `ppu.rs` now also feeds random OAM and palettes and checks that only the row for LY changes.
 
 Complexity: O(1) per visible line.
 
