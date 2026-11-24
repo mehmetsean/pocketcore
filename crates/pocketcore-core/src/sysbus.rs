@@ -1,4 +1,5 @@
 use crate::bus::Bus;
+use crate::ppu::Ppu;
 use crate::timer::Timer;
 
 /// System bus.
@@ -7,6 +8,8 @@ pub struct SysBus {
     pub mem: Vec<u8>,
     /// Timer.
     pub timer: Timer,
+    /// PPU.
+    pub ppu: Ppu,
     /// Interrupt flags.
     pub iflag: u8,
     /// Interrupt enable.
@@ -19,6 +22,7 @@ impl SysBus {
         SysBus {
             mem: vec![0; 0x10000],
             timer: Timer::new(),
+            ppu: Ppu::new(),
             iflag: 0,
             ie: 0,
         }
@@ -28,6 +32,7 @@ impl SysBus {
         if self.timer.tick() {
             self.iflag |= 0x04;
         }
+        self.iflag |= self.ppu.tick();
     }
 }
 
@@ -41,6 +46,7 @@ impl Bus for SysBus {
     fn read(&mut self, addr: u16) -> u8 {
         let v = match addr {
             0xFF04..=0xFF07 => self.timer.read(addr),
+            0xFF40..=0xFF45 | 0xFF47..=0xFF4B => self.ppu.read(addr),
             0xFF0F => self.iflag | 0xE0,
             0xFFFF => self.ie,
             _ => self.mem[addr as usize],
@@ -52,6 +58,9 @@ impl Bus for SysBus {
     fn write(&mut self, addr: u16, value: u8) {
         match addr {
             0xFF04..=0xFF07 => self.timer.write(addr, value),
+            0xFF40..=0xFF45 | 0xFF47..=0xFF4B => {
+                self.iflag |= self.ppu.write(addr, value);
+            }
             0xFF0F => self.iflag = value & 0x1F,
             0xFFFF => self.ie = value,
             _ => self.mem[addr as usize] = value,
