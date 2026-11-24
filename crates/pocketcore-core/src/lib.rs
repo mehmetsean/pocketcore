@@ -2,6 +2,7 @@
 //! Headless core. No I/O, no threads, no global state.
 
 mod bus;
+mod cartridge;
 mod cpu;
 mod ppu;
 mod regs;
@@ -9,6 +10,7 @@ mod sysbus;
 mod timer;
 
 pub use bus::{Bus, RamBus};
+pub use cartridge::{CartError, Cartridge, Header, Mapper};
 pub use cpu::Cpu;
 pub use ppu::{
     Ppu, DOTS_PER_FRAME, DOTS_PER_LINE, HEIGHT, IRQ_STAT, IRQ_VBLANK, LINES, VBLANK_LINE, WIDTH,
