@@ -44,7 +44,7 @@ impl Timer {
         irq
     }
 
-    /// Bit 12 of the counter, DIV bit 4. The APU frame sequencer input.
+    /// Sequencer input.
     pub fn div_bit(&self) -> bool {
         (self.counter >> 12) & 1 == 1
     }

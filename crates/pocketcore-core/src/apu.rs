@@ -9,15 +9,15 @@ use noise::Noise;
 use square::Square;
 use wave::Wave;
 
-/// T-cycles per second.
+/// Clock rate.
 pub const CPU_HZ: u32 = 4_194_304;
-/// Lowest accepted sample rate.
+/// Lowest rate.
 pub const MIN_RATE: u32 = 8_000;
-/// Highest accepted sample rate.
+/// Highest rate.
 pub const MAX_RATE: u32 = 192_000;
-/// Most stereo frames the buffer holds.
+/// Buffer limit.
 pub const MAX_FRAMES: usize = 1 << 16;
-/// Highest sample value the mixer can output.
+/// Sample peak.
 pub const MAX_SAMPLE: i16 = 30_720;
 
 const READ_MASK: [u8; 22] = [
@@ -25,7 +25,7 @@ const READ_MASK: [u8; 22] = [
     0xFF, 0x00, 0x00, 0xBF, 0x00, 0x00,
 ];
 
-/// Sample rate outside the accepted range.
+/// Bad rate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RateError(pub u32);
 
@@ -41,7 +41,7 @@ impl fmt::Display for RateError {
 
 impl std::error::Error for RateError {}
 
-/// Sound unit with four channels and a sample buffer.
+/// Sound unit.
 #[derive(Clone, Debug)]
 pub struct Apu {
     power: bool,
@@ -65,7 +65,7 @@ impl Default for Apu {
 }
 
 impl Apu {
-    /// Powered off, no sample output.
+    /// Powered off.
     pub fn new() -> Apu {
         Apu {
             power: false,
@@ -83,7 +83,7 @@ impl Apu {
         }
     }
 
-    /// Set the output rate in Hz. 0 turns sample output off.
+    /// Set rate.
     pub fn set_sample_rate(&mut self, hz: u32) -> Result<(), RateError> {
         if hz != 0 && !(MIN_RATE..=MAX_RATE).contains(&hz) {
             return Err(RateError(hz));
@@ -93,22 +93,22 @@ impl Apu {
         Ok(())
     }
 
-    /// Current output rate, 0 when off.
+    /// Current rate.
     pub fn sample_rate(&self) -> u32 {
         self.rate
     }
 
-    /// Take all buffered samples, left then right, one pair per frame.
+    /// Take samples.
     pub fn drain_samples(&mut self) -> Vec<i16> {
         std::mem::take(&mut self.buf)
     }
 
-    /// Stereo frames dropped because the buffer was full.
+    /// Dropped frames.
     pub fn dropped_frames(&self) -> u64 {
         self.dropped
     }
 
-    /// Read a register or wave RAM byte.
+    /// Read register.
     pub fn read(&self, addr: u16) -> u8 {
         match addr {
             0xFF10..=0xFF25 => {
@@ -128,7 +128,7 @@ impl Apu {
         }
     }
 
-    /// Write a register or wave RAM byte.
+    /// Write register.
     pub fn write(&mut self, addr: u16, v: u8) {
         if (0xFF30..=0xFF3F).contains(&addr) {
             self.ch3.ram[addr as usize - 0xFF30] = v;
@@ -232,7 +232,7 @@ impl Apu {
         }
     }
 
-    /// Feed the sequencer input without advancing time. Used when DIV is written.
+    /// Feed DIV.
     pub fn watch_div(&mut self, bit: bool) {
         if self.div_high && !bit && self.power {
             self.sequencer_step();
@@ -259,7 +259,7 @@ impl Apu {
         self.step = (s + 1) & 7;
     }
 
-    /// One M-cycle. `div_bit` is bit 12 of the timer counter, which is DIV bit 4.
+    /// One M-cycle.
     pub fn tick(&mut self, div_bit: bool) {
         self.watch_div(div_bit);
         for _ in 0..4 {
