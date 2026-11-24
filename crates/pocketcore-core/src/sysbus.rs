@@ -1,4 +1,5 @@
 use crate::bus::Bus;
+use crate::cartridge::Cartridge;
 use crate::ppu::Ppu;
 use crate::timer::Timer;
 
@@ -10,6 +11,8 @@ pub struct SysBus {
     pub timer: Timer,
     /// PPU.
     pub ppu: Ppu,
+    /// Cartridge.
+    pub cart: Option<Cartridge>,
     /// Interrupt flags.
     pub iflag: u8,
     /// Interrupt enable.
@@ -28,6 +31,7 @@ impl SysBus {
             mem: vec![0; 0x10000],
             timer: Timer::new(),
             ppu: Ppu::new(),
+            cart: None,
             iflag: 0,
             ie: 0,
             dma_reg: 0xFF,
@@ -35,6 +39,20 @@ impl SysBus {
             dma_pos: 0,
             dma_delay: 0,
             dma_run: false,
+        }
+    }
+
+    /// With cartridge.
+    pub fn with_cartridge(cart: Cartridge) -> SysBus {
+        let mut bus = SysBus::new();
+        bus.cart = Some(cart);
+        bus
+    }
+
+    fn peek(&self, addr: u16) -> u8 {
+        match (&self.cart, addr) {
+            (Some(c), 0x0000..=0x7FFF | 0xA000..=0xBFFF) => c.read(addr),
+            _ => self.mem[addr as usize],
         }
     }
 
@@ -55,7 +73,7 @@ impl SysBus {
             self.dma_delay -= 1;
             return;
         }
-        let b = self.mem[(self.dma_src + self.dma_pos) as usize];
+        let b = self.peek(self.dma_src + self.dma_pos);
         self.mem[0xFE00 + self.dma_pos as usize] = b;
         self.dma_pos += 1;
         if self.dma_pos == 160 {
@@ -91,7 +109,7 @@ impl Bus for SysBus {
             0xFF40..=0xFF45 | 0xFF47..=0xFF4B => self.ppu.read(addr),
             0xFF0F => self.iflag | 0xE0,
             0xFFFF => self.ie,
-            _ => self.mem[addr as usize],
+            _ => self.peek(addr),
         };
         self.tick();
         v
@@ -114,6 +132,11 @@ impl Bus for SysBus {
             }
             0xFF0F => self.iflag = value & 0x1F,
             0xFFFF => self.ie = value,
+            0x0000..=0x7FFF | 0xA000..=0xBFFF if self.cart.is_some() => {
+                if let Some(c) = self.cart.as_mut() {
+                    c.write(addr, value);
+                }
+            }
             _ => self.mem[addr as usize] = value,
         }
         self.tick();
@@ -263,5 +286,70 @@ mod tests {
         }
         assert_eq!(b.mem[0xFE00], 101);
         assert_eq!(b.mem[0xFE9F], 4);
+    }
+
+    fn mbc1_ram_cart() -> Cartridge {
+        let mut rom = vec![0u8; 0x10000];
+        rom[0x147] = 2;
+        rom[0x148] = 1;
+        rom[0x149] = 2;
+        rom[0x14D] = 0xE2;
+        rom[0x0000] = 0x10;
+        rom[0x4000] = 0x21;
+        rom[0x8000] = 0x32;
+        rom[0xC000] = 0x43;
+        Cartridge::parse(&rom).unwrap()
+    }
+
+    #[test]
+    fn cartridge_rom_and_banks_are_mapped() {
+        let mut b = SysBus::with_cartridge(mbc1_ram_cart());
+        assert_eq!(b.read(0x0000), 0x10);
+        assert_eq!(b.read(0x4000), 0x21);
+        b.write(0x2000, 2);
+        assert_eq!(b.read(0x4000), 0x32);
+        b.write(0x2000, 3);
+        assert_eq!(b.read(0x4000), 0x43);
+        assert_eq!(b.mem[0x4000], 0);
+    }
+
+    #[test]
+    fn cartridge_ram_goes_through_the_enable_gate() {
+        let mut b = SysBus::with_cartridge(mbc1_ram_cart());
+        b.write(0xA000, 0x5A);
+        assert_eq!(b.read(0xA000), 0xFF);
+        b.write(0x0000, 0x0A);
+        b.write(0xA000, 0x5A);
+        assert_eq!(b.read(0xA000), 0x5A);
+        assert_eq!(b.mem[0xA000], 0);
+        assert_eq!(b.cart.as_ref().unwrap().save_ram()[0], 0x5A);
+    }
+
+    #[test]
+    fn work_ram_still_uses_flat_memory_with_a_cartridge() {
+        let mut b = SysBus::with_cartridge(mbc1_ram_cart());
+        b.write(0xC000, 0x77);
+        b.write(0xFF80, 0x88);
+        assert_eq!(b.read(0xC000), 0x77);
+        assert_eq!(b.read(0xFF80), 0x88);
+    }
+
+    #[test]
+    fn dma_reads_the_cartridge() {
+        let mut b = SysBus::with_cartridge(mbc1_ram_cart());
+        b.write(0xFF46, 0x40);
+        for _ in 0..170 {
+            b.idle();
+        }
+        assert_eq!(b.mem[0xFE00], 0x21);
+    }
+
+    #[test]
+    fn no_cartridge_keeps_flat_rom_area() {
+        let mut b = SysBus::new();
+        b.write(0x0000, 0x12);
+        b.write(0xA000, 0x34);
+        assert_eq!(b.read(0x0000), 0x12);
+        assert_eq!(b.read(0xA000), 0x34);
     }
 }
