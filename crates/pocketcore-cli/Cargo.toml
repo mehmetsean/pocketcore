@@ -8,9 +8,15 @@ license-file = "../../LICENSE"
 publish.workspace = true
 authors.workspace = true
 repository.workspace = true
+autobenches = false
 
 [dependencies]
 pocketcore-core = { path = "../pocketcore-core" }
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
+
+[[bench]]
+name = "core"
+path = "benches/core.rs"
+harness = false
