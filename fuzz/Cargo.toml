@@ -1,0 +1,22 @@
+[package]
+name = "pocketcore-fuzz"
+version = "0.0.1"
+edition = "2021"
+publish = false
+license = "LicenseRef-Proprietary"
+license-file = "../LICENSE"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pocketcore-core = { path = "../crates/pocketcore-core" }
+
+[[bin]]
+name = "cartridge_parse"
+path = "fuzz_targets/cartridge_parse.rs"
+test = false
+doc = false
+
+[workspace]
