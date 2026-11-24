@@ -15,7 +15,7 @@ cargo run -p pocketcore-cli
 `crates/pocketcore-core/tests/vectors.rs` holds 80 hand-written instruction vectors (start state, bytes, expected registers, memory writes, cycles). `tests/program.rs` runs a 9 byte program.
 
 ## Honest limits
-- Only load, store, ALU and flag opcodes are implemented (no jumps, stack, CB prefix, DAA or rotates yet). Any other opcode byte halts the CPU without an error, so a wrong program looks like a clean HALT.
+- Interrupts, DI and EI are not implemented. HALT, STOP and the 11 unused bytes halt the CPU without an error, so a wrong program looks like a clean HALT. RETI behaves like RET.
 - It will not pass every public timing test, and it has not been compared with the best free emulators for accuracy yet. Results will be listed per test in `docs/results.md` once they exist.
 - Not published to crates.io.
 
