@@ -16,7 +16,7 @@ The spike test runs a 9 byte program written in `crates/pocketcore-core/tests/sp
 
 ## Honest limits
 - Only six opcodes are implemented. Any other opcode byte halts the spike CPU without an error, so a wrong program looks like a clean HALT.
-- It will not pass every public timing test, and it will not match the best free emulators for accuracy. Results will be listed per test in `docs/results.md` once they exist.
+- It will not pass every public timing test, and it has not been compared with the best free emulators for accuracy yet. Results will be listed per test in `docs/results.md` once they exist.
 - Not published to crates.io.
 
 ## Legal

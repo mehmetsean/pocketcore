@@ -1,17 +1,17 @@
 # pocketcore spec (v0.1)
 
-Crate name: pocketcore. Fallback name: dotmatrixcore. Before merge, run `cargo search pocketcore` and write the result here. Result on 2026-11-19: `cargo search pocketcore` and `cargo search dotmatrixcore` both returned no crates, so both names are free on crates.io.
+Crate name: pocketcore. Fallback name: dotmatrixcore. A name is free when `cargo search <name>` lists no crate with that exact name. Record the run date and result in the PR description, not here.
 
 ## Problem
 A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a bounded way to practice low-level work: timing, memory maps, graphics and tests against a public standard, because public test ROMs give a pass or fail anyone can run. Free emulators (SameBoy, mGBA, Gambatte, Delta) already serve players, so pocketcore does not compete on features. It aims to be readable, typed, tested without ROMs in the repo, and measured. Planned check (PR 14): open `docs/results.md` and rerun `scripts/run_suites.sh` against your own copy of the test ROMs.
 
-## User and buyer
-- Reader: a senior engineer who spends two minutes on the repo, then maybe an hour on one module. Wants a short README, a pass table, CI badge, clean module boundaries and honest limits.
+## Users
+- Reader: an engineer who reads the README first, then one module in depth.
 - Secondary: a developer who wants a small, documented core to study.
 - Commercial use needs a paid license, see LICENSE.
 
 ## Stack choice
-Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was rejected: ARC and exclusivity checks in the hot loop, macOS-only CI. A 1-day spike in PR 0 runs a hand-written program headless to confirm the plan.
+Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was not chosen: macOS CI runners are slower and cost more minutes than Linux runners. A 1-day spike in PR 0 runs a hand-written program headless to confirm the plan.
 
 ## MVP scope (in this order)
 1. Headless core crate `pocketcore-core`: SM83 CPU (all 245 base and 256 CB opcodes, interrupts, HALT, the HALT bug, EI delay), memory bus with OAM DMA, timers (DIV, TIMA, falling-edge behavior), joypad, serial stub, post-boot register state set directly (no boot ROM, no logo bitmap).
@@ -33,7 +33,7 @@ No boot ROM, no Nintendo logo data, no commercial ROMs anywhere (repo, CI, demo,
 - API: `GameBoy::new(rom: &[u8]) -> Result<GameBoy, CartError>`, `step_frame()`, `framebuffer()`, `drain_audio()`, `set_buttons()`, `save_ram()`, `snapshot()` and `restore()`. Public items are documented and `#![deny(missing_docs)]`.
 
 ## Complexity
-Per M-cycle cost is O(1) for CPU, bus, timers and DMA, O(1) amortized for PPU dot work, O(1) per audio sample. A frame is 70,224 dots (17,556 M-cycles). Rewind stores one snapshot per N frames in a ring buffer, memory O(B x S) for B buffered snapshots of size S (about 40 KB each for DMG, compressed with a simple delta). Snapshot and restore are O(S).
+Per M-cycle cost is O(1) for CPU, bus, timers and DMA, O(1) amortized for PPU dot work, O(1) per audio sample. A frame is 70,224 dots (17,556 M-cycles). Rewind stores one snapshot per N frames in a ring buffer, memory O(B x S) for B buffered snapshots of size S (size measured by the rewind benchmark, not estimated here). Snapshot and restore are O(S).
 
 ## Benchmark
 `cargo bench` (criterion) and `scripts/bench.sh`, reporting median of 5 runs on the machine named in the output:

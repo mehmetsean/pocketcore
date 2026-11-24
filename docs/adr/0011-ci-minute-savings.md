@@ -3,7 +3,7 @@
 Status: accepted
 
 ## Context
-Actions stays off while the repo is private, so the job also has a public-repo condition. Once the repo is public, minutes are free but runs should stay cheap. Most pushes only touch docs or repeat an earlier push on the same branch.
+Actions stays off while the repo is private, so the job also has a public-repo condition. Once the repo is public, standard runners do not use paid minutes, but runs should stay cheap. Most pushes only touch docs or repeat an earlier push on the same branch.
 
 ## Decision
 - `concurrency` with `cancel-in-progress` per ref, so a new push cancels the older run.
