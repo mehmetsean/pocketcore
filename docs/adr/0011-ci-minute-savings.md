@@ -3,11 +3,12 @@
 Status: accepted
 
 ## Context
-Actions minutes are limited. Most pushes only touch docs or repeat an earlier push on the same branch.
+Actions stays off while the repo is private, so the job also has a public-repo condition. Once the repo is public, minutes are free but runs should stay cheap. Most pushes only touch docs or repeat an earlier push on the same branch.
 
 ## Decision
 - `concurrency` with `cancel-in-progress` per ref, so a new push cancels the older run.
 - `paths-ignore` for Markdown, `docs/` and LICENSE, on push and pull request.
+- The job runs only when the repository is public (`if: github.event.repository.private == false`).
 - One job on `ubuntu-latest` with the stable toolchain only. No OS or toolchain matrix.
 - `timeout-minutes` on every job.
 - Cargo cache through a cache action.
