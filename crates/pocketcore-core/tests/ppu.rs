@@ -282,3 +282,72 @@ fn bus_maps_registers_but_not_dma() {
     bus.write(0xFF4D, 0x44);
     assert_eq!(bus.read(0xFF4D), 0x44);
 }
+
+#[test]
+fn hand_computed_ly_and_mode_table() {
+    let table = [
+        (0u32, 0u8, 2u8),
+        (79, 0, 2),
+        (80, 0, 3),
+        (251, 0, 3),
+        (252, 0, 0),
+        (455, 0, 0),
+        (456, 1, 2),
+        (65664, 144, 1),
+        (65665, 144, 1),
+        (70223, 153, 1),
+        (70224, 0, 2),
+    ];
+    for (at, ly, mode) in table {
+        let mut p = lcd_on();
+        dots(&mut p, at);
+        assert_eq!((p.read(LY), p.mode()), (ly, mode), "dot {at}");
+    }
+}
+
+#[test]
+fn lyc_match_blocks_mode_0_source() {
+    let mut p = lcd_on();
+    p.write(LYC, 0);
+    assert_eq!(p.write(STAT, 0x48), 2);
+    assert_eq!(dots(&mut p, DOTS_PER_LINE), 0);
+    assert_eq!(p.mode(), 2);
+    assert_eq!(p.read(LY), 1);
+}
+
+#[test]
+fn mode_1_into_line_0_overlap_fires_once() {
+    let mut p = lcd_on();
+    p.write(STAT, 0x30);
+    let mut count = 0;
+    for _ in 0..DOTS_PER_FRAME {
+        if p.tick_dot() & 2 != 0 {
+            count += 1;
+        }
+    }
+    assert_eq!(p.read(LY), 0);
+    assert_eq!(count, 143 + 1);
+}
+
+#[test]
+fn stat_sources_set_before_lcd_on_fire_at_once() {
+    for stat in [0x20u8, 0x40] {
+        let mut p = Ppu::new();
+        p.write(LYC, 0);
+        assert_eq!(p.write(STAT, stat), 0);
+        assert_eq!(p.write(LCDC, 0x80), 2, "stat {stat:#x}");
+    }
+}
+
+#[test]
+fn bus_register_writes_set_if() {
+    let mut bus = SysBus::new();
+    bus.write(STAT, 0x20);
+    bus.write(0xFF0F, 0);
+    bus.write(LCDC, 0x80);
+    assert_eq!(bus.read(0xFF0F) & 2, 2);
+    bus.write(STAT, 0);
+    bus.write(0xFF0F, 0);
+    bus.write(STAT, 0x40);
+    assert_eq!(bus.read(0xFF0F) & 2, 2);
+}
