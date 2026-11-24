@@ -51,7 +51,7 @@ Problem: interrupts and later rendering need line and mode timing, driven by the
 
 Design (ADR 4):
 - `Ppu` keeps a dot counter and LY. The mode comes from the dot and LY, so there is no separate state to keep in sync. Registers LCDC, STAT, SCY, SCX, LY, LYC, BGP, OBP0, OBP1, WY and WX are stored; LY is read-only and STAT bits 0 to 2 are read-only. STAT bit 7 reads 1.
-- `tick_dot` moves one dot and returns IF bits (bit 0 VBlank, bit 1 STAT). `tick` runs 4 dots for one M-cycle. `SysBus` calls it after each access and maps FF40 to FF45 and FF47 to FF4B. FF46 (DMA) and FF4D and up stay plain memory.
+- `tick_dot` moves one dot and returns IF bits (bit 0 VBlank, bit 1 STAT). `tick` runs 4 dots for one M-cycle. `SysBus` calls it after each access and maps FF40 to FF45 and FF47 to FF4B. FF46 starts OAM DMA (ADR 6) and FF4D and up stay plain memory. After each tick the bus draws a due line from VRAM with `render_line` (ADR 5); `framebuffer` returns 160x144 shade indices.
 - The STAT line is recomputed after each dot and after each register write, and fires only on a rising edge.
 - `frames()` counts finished frames (one per VBlank) for later use.
 - The PPU starts with the LCD off; no post-boot register state is set yet.
