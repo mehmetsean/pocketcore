@@ -335,6 +335,14 @@ mod tests {
     }
 
     #[test]
+    fn echo_ram_is_not_mirrored() {
+        let mut b = SysBus::with_cartridge(mbc1_ram_cart());
+        b.write(0xE000, 0x66);
+        assert_eq!(b.read(0xE000), 0x66);
+        assert_eq!(b.read(0xC000), 0x00);
+    }
+
+    #[test]
     fn dma_reads_the_cartridge() {
         let mut b = SysBus::with_cartridge(mbc1_ram_cart());
         b.write(0xFF46, 0x40);

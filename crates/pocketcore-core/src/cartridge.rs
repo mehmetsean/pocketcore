@@ -4,36 +4,36 @@ const HEADER_END: usize = 0x150;
 const BANK: usize = 0x4000;
 const RAM_BANK: usize = 0x2000;
 
-/// Cartridge errors.
+/// Cart errors.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CartError {
-    /// Image shorter than the header.
+    /// Image too short.
     TooShort(usize),
-    /// Header checksum differs.
+    /// Bad checksum.
     BadChecksum {
-        /// Value at 0x14D.
+        /// Stored checksum.
         stored: u8,
-        /// Value computed from the header.
+        /// Computed checksum.
         computed: u8,
     },
-    /// Unknown ROM size code.
+    /// Bad ROM size.
     BadRomSize(u8),
-    /// Unknown RAM size code.
+    /// Bad RAM size.
     BadRamSize(u8),
-    /// Image length differs from the header.
+    /// Length mismatch.
     RomLength {
-        /// Length the header declares.
+        /// Declared length.
         expected: usize,
-        /// Length given.
+        /// Found length.
         found: usize,
     },
-    /// Type not supported yet.
+    /// Unsupported type.
     Unsupported(u8),
-    /// Save data has the wrong length.
+    /// Bad save length.
     SaveLength {
-        /// RAM size of the cartridge.
+        /// Cartridge RAM size.
         expected: usize,
-        /// Length given.
+        /// Found length.
         found: usize,
     },
 }
@@ -60,7 +60,7 @@ impl fmt::Display for CartError {
 
 impl std::error::Error for CartError {}
 
-/// Cartridge mapper.
+/// Mapper kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mapper {
     /// No mapper.
@@ -74,7 +74,7 @@ pub enum Mapper {
 pub struct Header {
     /// Title text.
     pub title: String,
-    /// Type byte at 0x147.
+    /// Type byte.
     pub kind: u8,
     /// ROM bytes.
     pub rom_size: usize,
@@ -82,7 +82,7 @@ pub struct Header {
     pub ram_size: usize,
 }
 
-/// Cartridge with ROM, RAM and mapper state.
+/// Cartridge state.
 #[derive(Debug, Clone)]
 pub struct Cartridge {
     header: Header,
@@ -124,7 +124,7 @@ fn ram_size(code: u8) -> Result<usize, CartError> {
 }
 
 impl Cartridge {
-    /// Parse an image.
+    /// Parse image.
     pub fn parse(rom: &[u8]) -> Result<Cartridge, CartError> {
         if rom.len() < HEADER_END {
             return Err(CartError::TooShort(rom.len()));
@@ -187,7 +187,7 @@ impl Cartridge {
         self.mapper
     }
 
-    /// True if RAM is battery backed.
+    /// Has battery.
     pub fn has_battery(&self) -> bool {
         self.battery
     }
@@ -213,7 +213,7 @@ impl Cartridge {
         Some((bank % banks) * RAM_BANK + (addr as usize & (RAM_BANK - 1)))
     }
 
-    /// Read 0x0000 to 0x7FFF or 0xA000 to 0xBFFF.
+    /// Read.
     pub fn read(&self, addr: u16) -> u8 {
         match addr {
             0x0000..=0x3FFF => {
@@ -239,7 +239,7 @@ impl Cartridge {
         }
     }
 
-    /// Write 0x0000 to 0x7FFF or 0xA000 to 0xBFFF.
+    /// Write.
     pub fn write(&mut self, addr: u16, value: u8) {
         match addr {
             0x0000..=0x7FFF if self.mapper == Mapper::RomOnly => {}
@@ -259,12 +259,12 @@ impl Cartridge {
         }
     }
 
-    /// Copy of cartridge RAM.
+    /// Copy RAM.
     pub fn save_ram(&self) -> Vec<u8> {
         self.ram.clone()
     }
 
-    /// Replace cartridge RAM.
+    /// Load RAM.
     pub fn load_ram(&mut self, data: &[u8]) -> Result<(), CartError> {
         if data.len() != self.ram.len() {
             return Err(CartError::SaveLength {
@@ -299,12 +299,13 @@ mod tests {
         rom[0x14D] = ((256 * 64 - 25 - sum) % 256) as u8;
     }
 
+    const MARK0: usize = 0xA5A5;
+
     fn tag(rom: &mut [u8]) {
         for bank in 0..rom.len() / BANK {
-            if bank != 0 {
-                rom[bank * BANK] = (bank & 0xFF) as u8;
-                rom[bank * BANK + 1] = (bank >> 8) as u8;
-            }
+            let v = if bank == 0 { MARK0 } else { bank };
+            rom[bank * BANK] = (v & 0xFF) as u8;
+            rom[bank * BANK + 1] = (v >> 8) as u8;
         }
     }
 
@@ -392,8 +393,79 @@ mod tests {
 
     #[test]
     fn errors_have_text() {
-        let e = CartError::BadRomSize(9);
-        assert_eq!(e.to_string(), "unknown ROM size code 0x09");
+        let texts = [
+            (
+                CartError::TooShort(5),
+                format!("image has 5 bytes, header needs {HEADER_END}"),
+            ),
+            (
+                CartError::BadChecksum {
+                    stored: 1,
+                    computed: 0xE7,
+                },
+                "header checksum 0x01, computed 0xe7".to_string(),
+            ),
+            (
+                CartError::BadRomSize(9),
+                "unknown ROM size code 0x09".to_string(),
+            ),
+            (
+                CartError::BadRamSize(1),
+                "unknown RAM size code 0x01".to_string(),
+            ),
+            (
+                CartError::RomLength {
+                    expected: 0x8000,
+                    found: 7,
+                },
+                "header declares 32768 bytes, image has 7".to_string(),
+            ),
+            (
+                CartError::Unsupported(0x13),
+                "cartridge type 0x13 is not supported".to_string(),
+            ),
+            (
+                CartError::SaveLength {
+                    expected: 8192,
+                    found: 5,
+                },
+                "save has 5 bytes, cartridge RAM has 8192".to_string(),
+            ),
+        ];
+        for (e, text) in texts {
+            assert_eq!(e.to_string(), text);
+        }
+    }
+
+    #[test]
+    fn title_drops_high_and_control_bytes() {
+        let mut rom = build(0, 0, 0);
+        rom[0x134..0x13C].copy_from_slice(&[b'A', 0xC3, 0x07, b'B', 0, b'Z', 0, 0]);
+        fix(&mut rom);
+        let c = Cartridge::parse(&rom).unwrap();
+        assert_eq!(c.header().title, "AB");
+    }
+
+    #[test]
+    fn rom_only_with_ram_code_has_no_ram() {
+        let c = Cartridge::parse(&build(0, 0, 3)).unwrap();
+        assert_eq!(c.header().ram_size, 0);
+        assert!(c.save_ram().is_empty());
+        assert_eq!(
+            Cartridge::parse(&build(0, 0, 1)).unwrap_err(),
+            CartError::BadRamSize(1)
+        );
+    }
+
+    #[test]
+    fn two_bank_rom_mode_one_high_two_maps_low_window_to_bank_zero() {
+        let mut rom = build(1, 0, 0);
+        tag(&mut rom);
+        let mut c = Cartridge::parse(&rom).unwrap();
+        c.write(0x6000, 1);
+        c.write(0x4000, 2);
+        assert_eq!(tagged(&c, 0x0000), MARK0);
+        assert_eq!(tagged(&c, 0x4000), 1);
     }
 
     #[test]
@@ -557,11 +629,12 @@ mod tests {
             let low5 = (low & 0x1F) as usize;
             let low5 = if low5 == 0 { 1 } else { low5 };
             let wanted = (((high & 3) as usize) * 32 + low5) % (2usize << code);
+            let wanted = if wanted == 0 { MARK0 } else { wanted };
             prop_assert_eq!(tagged(&c, 0x4000), wanted);
             c.write(0x6000, 1);
             let low_wanted = (((high & 3) as usize) * 32) % (2usize << code);
-            let got = if low_wanted == 0 { 0 } else { tagged(&c, 0x0000) };
-            prop_assert_eq!(got, low_wanted);
+            let low_wanted = if low_wanted == 0 { MARK0 } else { low_wanted };
+            prop_assert_eq!(tagged(&c, 0x0000), low_wanted);
         }
 
         #[test]
