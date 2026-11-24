@@ -20,7 +20,7 @@ pub const WIDTH: usize = 160;
 /// Screen height.
 pub const HEIGHT: usize = 144;
 
-/// PPU timing and background and window drawing, no sprites yet.
+/// PPU drawing.
 #[derive(Clone, Debug)]
 pub struct Ppu {
     lcdc: u8,
@@ -85,7 +85,7 @@ impl Ppu {
     }
 
     /// Draw the current line from VRAM (8 KB, address 0x8000 first).
-    pub fn render_line(&mut self, vram: &[u8]) {
+    pub fn render_line(&mut self, vram: &[u8], oam: &[u8]) {
         let ly = self.ly as usize;
         if ly >= HEIGHT {
             return;
@@ -93,11 +93,20 @@ impl Ppu {
         if ly == 0 {
             self.win_line = 0;
         }
-        let row = &mut self.fb[ly * WIDTH..(ly + 1) * WIDTH];
+        let mut ids = [0u8; WIDTH];
         if self.lcdc & 0x01 == 0 {
-            row.fill(0);
-            return;
+            self.fb[ly * WIDTH..(ly + 1) * WIDTH].fill(0);
+        } else {
+            self.draw_bg(vram, &mut ids);
         }
+        if self.lcdc & 0x02 != 0 {
+            self.draw_sprites(vram, oam, &ids);
+        }
+    }
+
+    fn draw_bg(&mut self, vram: &[u8], ids: &mut [u8; WIDTH]) {
+        let ly = self.ly as usize;
+        let row = &mut self.fb[ly * WIDTH..(ly + 1) * WIDTH];
         let signed = self.lcdc & 0x10 == 0;
         let bg_map = if self.lcdc & 0x08 != 0 {
             0x1C00
@@ -132,10 +141,65 @@ impl Ppu {
             let bit = 7 - (px % 8);
             let lo = (vram[at] >> bit) & 1;
             let hi = (vram[at + 1] >> bit) & 1;
-            *out = (self.bgp >> ((hi << 1 | lo) * 2)) & 3;
+            ids[x] = hi << 1 | lo;
+            *out = (self.bgp >> (ids[x] * 2)) & 3;
         }
         if win_used {
             self.win_line += 1;
+        }
+    }
+
+    fn draw_sprites(&mut self, vram: &[u8], oam: &[u8], ids: &[u8; WIDTH]) {
+        let ly = self.ly as i32;
+        let tall = self.lcdc & 0x04 != 0;
+        let h: i32 = if tall { 16 } else { 8 };
+        let mut found: Vec<(u8, usize)> = Vec::new();
+        for i in 0..40 {
+            let top = oam[i * 4] as i32 - 16;
+            if ly >= top && ly < top + h {
+                found.push((oam[i * 4 + 1], i));
+                if found.len() == 10 {
+                    break;
+                }
+            }
+        }
+        found.sort();
+        let row = &mut self.fb[ly as usize * WIDTH..(ly as usize + 1) * WIDTH];
+        let mut taken = [false; WIDTH];
+        for (sx, i) in found {
+            let top = oam[i * 4] as i32 - 16;
+            let mut tile = oam[i * 4 + 2] as usize;
+            let flags = oam[i * 4 + 3];
+            if tall {
+                tile &= 0xFE;
+            }
+            let mut r = (ly - top) as usize;
+            if flags & 0x40 != 0 {
+                r = h as usize - 1 - r;
+            }
+            let at = tile * 16 + r * 2;
+            let pal = if flags & 0x10 != 0 {
+                self.obp1
+            } else {
+                self.obp0
+            };
+            for col in 0..8usize {
+                let x = sx as i32 - 8 + col as i32;
+                if !(0..WIDTH as i32).contains(&x) {
+                    continue;
+                }
+                let x = x as usize;
+                let bit = if flags & 0x20 != 0 { col } else { 7 - col };
+                let c = ((vram[at + 1] >> bit) & 1) << 1 | ((vram[at] >> bit) & 1);
+                if c == 0 || taken[x] {
+                    continue;
+                }
+                taken[x] = true;
+                if flags & 0x80 != 0 && ids[x] != 0 {
+                    continue;
+                }
+                row[x] = (pal >> (c * 2)) & 3;
+            }
         }
     }
 
@@ -267,6 +331,9 @@ impl Ppu {
 }
 
 #[cfg(test)]
+mod sprite_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -316,6 +383,10 @@ mod tests {
         vec![0; 0x2000]
     }
 
+    fn oam() -> Vec<u8> {
+        vec![0; 160]
+    }
+
     fn set_tile(v: &mut [u8], addr: usize, rows: &[(u8, u8)]) {
         for (i, (lo, hi)) in rows.iter().enumerate() {
             v[addr + i * 2] = *lo;
@@ -348,7 +419,7 @@ mod tests {
         ];
         for (y, w) in want.iter().enumerate() {
             p.ly = y as u8;
-            p.render_line(&v);
+            p.render_line(&v, &oam());
             assert_eq!(&p.framebuffer()[y * WIDTH..y * WIDTH + 8], w);
         }
         assert_eq!(p.framebuffer()[8], 0);
@@ -360,7 +431,7 @@ mod tests {
         set_tile(&mut v, 0, &[(0xFF, 0x00)]);
         let mut p = bg_on();
         p.write(0xFF47, 0x1B);
-        p.render_line(&v);
+        p.render_line(&v, &oam());
         assert_eq!(p.framebuffer()[0], 2);
     }
 
@@ -373,7 +444,7 @@ mod tests {
         v[0x1801] = 0x80;
         let mut p = bg_on();
         p.write(0xFF40, 0x81);
-        p.render_line(&v);
+        p.render_line(&v, &oam());
         assert_eq!(p.framebuffer()[0], 3);
         assert_eq!(p.framebuffer()[8], 1);
     }
@@ -384,7 +455,7 @@ mod tests {
         set_tile(&mut v, 0, &[(0xFF, 0xFF)]);
         let mut p = bg_on();
         p.write(0xFF40, 0x90);
-        p.render_line(&v);
+        p.render_line(&v, &oam());
         assert_eq!(p.framebuffer()[0], 0);
     }
 
@@ -396,16 +467,16 @@ mod tests {
         v[0x1800 + 31 * 32] = 1;
         let mut p = bg_on();
         p.write(0xFF43, 248);
-        p.render_line(&v);
+        p.render_line(&v, &oam());
         assert_eq!(p.framebuffer()[0], 1);
         assert_eq!(p.framebuffer()[7], 1);
         assert_eq!(p.framebuffer()[8], 0);
         p.write(0xFF43, 0);
         p.write(0xFF42, 248);
-        p.render_line(&v);
+        p.render_line(&v, &oam());
         assert_eq!(p.framebuffer()[0], 1);
         p.ly = 8;
-        p.render_line(&v);
+        p.render_line(&v, &oam());
         assert_eq!(p.framebuffer()[8 * WIDTH], 0);
     }
 
@@ -424,7 +495,7 @@ mod tests {
         p.write(0xFF40, 0xF1);
         for y in 0..4 {
             p.ly = y;
-            p.render_line(&v);
+            p.render_line(&v, &oam());
         }
         let px = |p: &Ppu, x: usize, y: usize| p.framebuffer()[y * WIDTH + x];
         assert_eq!(px(&p, 16, 1), 0);
@@ -435,7 +506,7 @@ mod tests {
         assert_eq!(px(&p, 24, 3), 0);
         p.write(0xFF40, 0xD1);
         p.ly = 4;
-        p.render_line(&v);
+        p.render_line(&v, &oam());
         assert_eq!(px(&p, 16, 4), 0);
     }
 
@@ -468,7 +539,7 @@ mod tests {
             p.write(0xFF40, *lcdc);
             p.write(0xFF4B, *wx);
             p.ly = y as u8;
-            p.render_line(&v);
+            p.render_line(&v, &oam());
         }
         assert_eq!(row(&p, 0)[0], 1);
         assert_eq!(row(&p, 1)[0], 2);
@@ -490,7 +561,7 @@ mod tests {
         let mut p = bg_on();
         p.write(0xFF40, 0xF1);
         p.write(0xFF4B, wx);
-        p.render_line(&v);
+        p.render_line(&v, &oam());
         p
     }
 
@@ -522,10 +593,10 @@ mod tests {
         v[0x1C00] = 1;
         let mut p = bg_on();
         p.write(0xFF40, 0x91);
-        p.render_line(&v);
+        p.render_line(&v, &oam());
         assert_eq!(row(&p, 0)[0], 0);
         p.write(0xFF40, 0x99);
-        p.render_line(&v);
+        p.render_line(&v, &oam());
         assert_eq!(row(&p, 0)[0], 1);
     }
 
@@ -545,6 +616,9 @@ mod tests {
                 ly in any::<u8>(),
                 ids in proptest::collection::vec(any::<u8>(), 64),
                 vram_bytes in proptest::collection::vec(any::<u8>(), 0x2000),
+                oam_bytes in proptest::collection::vec(any::<u8>(), 160),
+                obp0 in any::<u8>(),
+                obp1 in any::<u8>(),
             ) {
                 let mut v = vram_bytes;
                 for (i, id) in ids.iter().enumerate() {
@@ -556,11 +630,13 @@ mod tests {
                 p.write(0xFF42, scy);
                 p.write(0xFF43, scx);
                 p.write(0xFF47, bgp);
+                p.write(0xFF48, obp0);
+                p.write(0xFF49, obp1);
                 p.write(0xFF4A, wy);
                 p.write(0xFF4B, wx);
                 p.ly = ly;
                 let before = p.framebuffer().to_vec();
-                p.render_line(&v);
+                p.render_line(&v, &oam_bytes);
                 let after = p.framebuffer();
                 prop_assert_eq!(after.len(), WIDTH * HEIGHT);
                 prop_assert!(after.iter().all(|c| *c <= 3));
@@ -586,7 +662,7 @@ mod tests {
         p.write(0xFF4B, 7);
         p.write(0xFF43, 5);
         p.write(0xFF42, 9);
-        p.render_line(&v);
+        p.render_line(&v, &oam());
         assert_eq!(p.framebuffer()[0], 1);
         assert_eq!(p.framebuffer()[7], 1);
         assert_eq!(p.framebuffer()[8], 0);

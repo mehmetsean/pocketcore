@@ -1,6 +1,6 @@
 # pocketcore
 
-A from-scratch emulator core for the 1989 DMG handheld and its CGB successor, written in Rust. Status: scaffold (v0.0.1). The CPU, interrupts, timers and PPU timing exist; there is no rendering, cartridge or audio yet.
+A from-scratch emulator core for the 1989 DMG handheld and its CGB successor, written in Rust. Status: scaffold (v0.0.1). The CPU, interrupts, timers, PPU timing and DMG drawing (background, window, sprites) exist; there is no cartridge or audio yet.
 
 ## Why
 Public test ROMs give a pass or fail that anyone can run. That makes an emulator a good way to show timing, memory map and test discipline. Other free emulators already exist for players, so this project aims to be readable, typed, tested without ROMs in the repo, and measured. Plan: `docs/spec.md`.
@@ -19,8 +19,8 @@ cargo run -p pocketcore-cli
 - STOP is a plain halt that wakes on any enabled interrupt. There is no joypad wake, no speed switch and no DIV reset.
 - The 11 unused opcodes lock the CPU (`Cpu::locked`) without an error.
 - The timer models the falling edge, the one cycle TIMA reload delay and a TIMA write that cancels the reload, and the reload cycle that ignores TIMA writes. Other edge cases are not modeled.
-- `SysBus` is flat memory plus timer, PPU timing, IE and IF. There is no cartridge, DMA or joypad yet.
-- The PPU only does timing: modes, LY, LYC, STAT and VBlank interrupts. Nothing is drawn, VRAM and OAM are plain memory, and mode 3 is fixed at 172 dots. The first line after LCD on and the STAT quirks at line 144 are simplified.
+- `SysBus` is flat memory plus timer, PPU timing, IE and IF. OAM DMA exists; there is no cartridge or joypad yet.
+- The PPU draws each line once, when mode 3 ends, from the register values at that dot. Mid-line register writes, sprite fetch penalties and the WX 0 to 6 glitches are not modeled, and mode 3 is fixed at 172 dots. The sprite drawing is the sprite half of spec item 7; mini-ROM golden hashes are not done yet. Sprite rules are checked by hand-made vectors only, not by a public test ROM. DMG only, no CGB colors. The first line after LCD on and the STAT quirks at line 144 are simplified.
 - It will not pass every public timing test, and it has not been compared with other free emulators for accuracy yet. Results will be listed per test in `docs/results.md` once they exist.
 - HALT wake adds no extra cycle. IF is cleared before the push. STOP wakes on any enabled interrupt whatever IME is.
 - Not published to crates.io.

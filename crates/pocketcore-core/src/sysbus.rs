@@ -70,7 +70,8 @@ impl SysBus {
         }
         self.iflag |= self.ppu.tick();
         if self.ppu.take_line_due() {
-            self.ppu.render_line(&self.mem[0x8000..0xA000]);
+            self.ppu
+                .render_line(&self.mem[0x8000..0xA000], &self.mem[0xFE00..0xFEA0]);
         }
     }
 }
@@ -152,6 +153,24 @@ mod tests {
         assert_eq!(fb[8], 0);
         assert_eq!(fb[8 * 160], 0);
         assert_eq!(fb[160 * 144 - 1], 0);
+    }
+
+    #[test]
+    fn sprite_is_drawn_from_oam_through_the_bus() {
+        let mut b = SysBus::new();
+        b.mem[0x8010] = 0xFF;
+        b.mem[0xFE00] = 16;
+        b.mem[0xFE01] = 8;
+        b.mem[0xFE02] = 1;
+        b.write(0xFF48, 0xE4);
+        b.write(0xFF40, 0x82);
+        for _ in 0..crate::ppu::DOTS_PER_FRAME / 4 {
+            b.idle();
+        }
+        let fb = b.ppu.framebuffer();
+        assert_eq!(fb[0], 1);
+        assert_eq!(fb[7], 1);
+        assert_eq!(fb[8], 0);
     }
 
     fn fill(b: &mut SysBus, at: usize) {
