@@ -1,0 +1,73 @@
+use crate::bus::Bus;
+use crate::timer::Timer;
+
+/// System bus.
+pub struct SysBus {
+    /// Bytes.
+    pub mem: Vec<u8>,
+    /// Timer.
+    pub timer: Timer,
+    /// Interrupt flags.
+    pub iflag: u8,
+    /// Interrupt enable.
+    pub ie: u8,
+}
+
+impl SysBus {
+    /// Empty.
+    pub fn new() -> SysBus {
+        SysBus {
+            mem: vec![0; 0x10000],
+            timer: Timer::new(),
+            iflag: 0,
+            ie: 0,
+        }
+    }
+
+    fn tick(&mut self) {
+        if self.timer.tick() {
+            self.iflag |= 0x04;
+        }
+    }
+}
+
+impl Default for SysBus {
+    fn default() -> Self {
+        SysBus::new()
+    }
+}
+
+impl Bus for SysBus {
+    fn read(&mut self, addr: u16) -> u8 {
+        let v = match addr {
+            0xFF04..=0xFF07 => self.timer.read(addr),
+            0xFF0F => self.iflag | 0xE0,
+            0xFFFF => self.ie,
+            _ => self.mem[addr as usize],
+        };
+        self.tick();
+        v
+    }
+
+    fn write(&mut self, addr: u16, value: u8) {
+        match addr {
+            0xFF04..=0xFF07 => self.timer.write(addr, value),
+            0xFF0F => self.iflag = value & 0x1F,
+            0xFFFF => self.ie = value,
+            _ => self.mem[addr as usize] = value,
+        }
+        self.tick();
+    }
+
+    fn idle(&mut self) {
+        self.tick();
+    }
+
+    fn pending(&mut self) -> u8 {
+        self.ie & self.iflag & 0x1F
+    }
+
+    fn clear_if(&mut self, bit: u8) {
+        self.iflag &= !(1 << bit);
+    }
+}

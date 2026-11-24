@@ -170,6 +170,53 @@ fn daa() -> Vec<Vector> {
                 r.f = FLAG_N;
             },
         ),
+        vector(
+            "daa table 9F with half carry",
+            &[0x27],
+            1,
+            |r| {
+                r.a = 0x9F;
+                r.f = FLAG_H;
+            },
+            |r| {
+                r.a = 0x05;
+                r.f = FLAG_C;
+            },
+        ),
+        vector(
+            "daa table A0",
+            &[0x27],
+            1,
+            |r| r.a = 0xA0,
+            |r| {
+                r.a = 0;
+                r.f = FLAG_Z | FLAG_C;
+            },
+        ),
+        vector("daa table 7A", &[0x27], 1, |r| r.a = 0x7A, |r| r.a = 0x80),
+        vector(
+            "daa table FA",
+            &[0x27],
+            1,
+            |r| r.a = 0xFA,
+            |r| {
+                r.a = 0x60;
+                r.f = FLAG_C;
+            },
+        ),
+        vector(
+            "daa table sub 00 with both",
+            &[0x27],
+            1,
+            |r| {
+                r.a = 0x00;
+                r.f = FLAG_N | FLAG_H | FLAG_C;
+            },
+            |r| {
+                r.a = 0x9A;
+                r.f = FLAG_N | FLAG_C;
+            },
+        ),
     ]
 }
 
