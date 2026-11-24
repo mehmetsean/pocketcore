@@ -5,6 +5,7 @@ mod apu;
 mod bus;
 mod cartridge;
 mod cgb;
+mod hdma;
 mod cpu;
 mod ppu;
 mod regs;
