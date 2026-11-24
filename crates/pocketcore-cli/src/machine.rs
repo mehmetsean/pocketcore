@@ -158,7 +158,7 @@ impl Machine {
         self.cpu.m_cycles
     }
 
-    /// Shade hash, RGB in CGB.
+    /// Frame hash.
     pub fn frame_hash(&self) -> u64 {
         if self.bus.cgb.enabled {
             fnv1a(self.bus.ppu.framebuffer_rgb())
