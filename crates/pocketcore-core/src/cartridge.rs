@@ -7,7 +7,7 @@ const RAM_BANK: usize = 0x2000;
 /// Cart errors.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CartError {
-    /// Image too short.
+    /// Short image.
     TooShort(usize),
     /// Bad checksum.
     BadChecksum {
@@ -16,9 +16,9 @@ pub enum CartError {
         /// Computed checksum.
         computed: u8,
     },
-    /// Bad ROM size.
+    /// ROM size.
     BadRomSize(u8),
-    /// Bad RAM size.
+    /// RAM size.
     BadRamSize(u8),
     /// Length mismatch.
     RomLength {
@@ -29,9 +29,9 @@ pub enum CartError {
     },
     /// Unsupported type.
     Unsupported(u8),
-    /// Bad save length.
+    /// Save length.
     SaveLength {
-        /// Cartridge RAM size.
+        /// RAM size.
         expected: usize,
         /// Found length.
         found: usize,

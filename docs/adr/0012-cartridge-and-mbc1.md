@@ -22,4 +22,4 @@ MBC1 registers: 0x0000 to 0x1FFF enable RAM when the low nibble is 0xA; 0x2000 t
 `SysBus` holds `Option<Cartridge>`. With one attached, 0x0000 to 0x7FFF and 0xA000 to 0xBFFF go to it, including as the OAM DMA source. `SysBus::new()` keeps flat memory there.
 
 ## Consequences
-Cost is O(1) per access. Tests use ROM arrays built in test code. A property test checks bank wrap for each of the nine ROM sizes, and another checks that parse never panics on random bytes. MBC3 with RTC and MBC5 are planned to be added as new `Mapper` variants. MBC1 multicart wiring is not modeled.
+Cost is O(1) per access. Tests use ROM arrays built in test code. A property test checks bank wrap over random draws from the nine ROM sizes, and another checks that parse never panics on random bytes. MBC3 with RTC and MBC5 are planned to be added as new `Mapper` variants. MBC1 multicart wiring is not modeled.
