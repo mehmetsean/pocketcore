@@ -1,4 +1,4 @@
-// Plain timing, no deps.
+// Plain timer.
 mod naive;
 
 use pocketcore_core::{Bus, Cpu, RamBus, SysBus};

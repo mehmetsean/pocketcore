@@ -2,14 +2,17 @@
 
 mod args;
 mod error;
+mod files;
 mod machine;
 mod suite;
 
-pub use args::{parse_args, Command, DEFAULT_RUN_FRAMES, DEFAULT_SUITE_FRAMES, USAGE};
+pub use args::{parse_args, Command, DEFAULT_RUN_FRAMES, DEFAULT_SUITE_FRAMES, MAX_FRAMES, USAGE};
 pub use error::{CliError, EXIT_CART, EXIT_IO, EXIT_SAVE, EXIT_USAGE};
-pub use machine::{fnv1a, Machine, Verdict, FRAME_CYCLES};
+pub use files::{MAX_ROM_BYTES, MAX_SAVE_BYTES};
+pub use machine::{fnv1a, Machine, Verdict, FRAME_CYCLES, MAX_SERIAL_BYTES};
 pub use suite::{run_suite, SuiteRow};
 
+use files::{check_save_path, read_capped, read_save, write_atomic};
 use std::io::Write;
 use std::path::Path;
 
@@ -41,18 +44,6 @@ pub fn run_rom(rom: &[u8], frames: u64, save: Option<&[u8]>) -> Result<RunReport
     })
 }
 
-fn read_file(path: &Path) -> Result<Vec<u8>, CliError> {
-    std::fs::read(path).map_err(|e| CliError::io(&path.display().to_string(), &e))
-}
-
-fn read_save(path: &Path) -> Result<Option<Vec<u8>>, CliError> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(CliError::io(&path.display().to_string(), &e)),
-    }
-}
-
 fn out_err(e: std::io::Error) -> CliError {
     CliError::io("output", &e)
 }
@@ -63,11 +54,14 @@ fn command_run(
     save: Option<&Path>,
     out: &mut dyn Write,
 ) -> Result<(), CliError> {
-    let bytes = read_file(rom)?;
     let old = match save {
-        Some(p) => read_save(p)?,
+        Some(p) => {
+            check_save_path(p, rom)?;
+            read_save(p)?
+        }
         None => None,
     };
+    let bytes = read_capped(rom, MAX_ROM_BYTES)?;
     let r = run_rom(&bytes, frames, old.as_deref())?;
     writeln!(out, "title: {}", r.title).map_err(out_err)?;
     writeln!(out, "cycles: {}", r.cycles).map_err(out_err)?;
@@ -77,7 +71,7 @@ fn command_run(
     if let Some(p) = save {
         match &r.save {
             Some(bytes) => {
-                std::fs::write(p, bytes).map_err(|e| CliError::io(&p.display().to_string(), &e))?;
+                write_atomic(p, bytes)?;
                 writeln!(out, "save: wrote {} bytes", bytes.len()).map_err(out_err)?;
             }
             None => writeln!(out, "save: skipped, no battery").map_err(out_err)?,
@@ -91,7 +85,11 @@ pub fn execute(cmd: &Command, out: &mut dyn Write) -> Result<(), CliError> {
     match cmd {
         Command::Help => writeln!(out, "{USAGE}").map_err(out_err),
         Command::Run { rom, frames, save } => command_run(rom, *frames, save.as_deref(), out),
-        Command::Suite { dir, frames } => run_suite(dir, *frames, out),
+        Command::Suite {
+            dir,
+            frames,
+            skip_missing,
+        } => run_suite(dir, *frames, *skip_missing, out),
     }
 }
 

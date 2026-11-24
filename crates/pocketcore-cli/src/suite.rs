@@ -1,4 +1,5 @@
 use crate::error::CliError;
+use crate::files::{read_capped, MAX_ROM_BYTES};
 use crate::machine::Machine;
 use std::io::Write;
 use std::path::Path;
@@ -49,12 +50,23 @@ fn out_err(e: std::io::Error) -> CliError {
 }
 
 /// Run folder.
-pub fn run_suite(dir: &Path, frames: u64, out: &mut dyn Write) -> Result<(), CliError> {
-    if !dir.is_dir() {
-        writeln!(out, "skipped: folder not found: {}", dir.display()).map_err(out_err)?;
-        return Ok(());
-    }
+pub fn run_suite(
+    dir: &Path,
+    frames: u64,
+    skip_missing: bool,
+    out: &mut dyn Write,
+) -> Result<(), CliError> {
     let shown = dir.display().to_string();
+    if !dir.is_dir() {
+        if skip_missing {
+            writeln!(out, "skipped: folder not found: {shown}").map_err(out_err)?;
+            return Ok(());
+        }
+        return Err(CliError::Io {
+            path: shown,
+            message: "folder not found".to_string(),
+        });
+    }
     let entries = std::fs::read_dir(dir).map_err(|e| CliError::io(&shown, &e))?;
     let mut files = Vec::new();
     for entry in entries {
@@ -64,7 +76,8 @@ pub fn run_suite(dir: &Path, frames: u64, out: &mut dyn Write) -> Result<(), Cli
             .extension()
             .and_then(|x| x.to_str())
             .is_some_and(|x| x.eq_ignore_ascii_case("gb"));
-        if is_gb && path.is_file() {
+        let plain_file = std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
+        if is_gb && plain_file {
             files.push(path);
         }
     }
@@ -72,7 +85,7 @@ pub fn run_suite(dir: &Path, frames: u64, out: &mut dyn Write) -> Result<(), Cli
     let mut rows = Vec::new();
     for path in files {
         let name = clean(&path.file_name().unwrap_or_default().to_string_lossy());
-        let row = match std::fs::read(&path) {
+        let row = match read_capped(&path, MAX_ROM_BYTES) {
             Ok(rom) => judge(name, &rom, frames),
             Err(e) => SuiteRow {
                 name,

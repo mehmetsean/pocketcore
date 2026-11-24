@@ -21,13 +21,13 @@ The first commit contained a spike: a six opcode `Cpu` on a flat 64 KB memory, w
 ## Spike complexity
 Spike step is O(1). Real costs are in the spec.
 
-## PR 1 (CPU base)
+## CPU base
 `Bus` trait with `read`, `write` and `idle`, each one M-cycle. `Cpu::step(&mut bus)` returns M-cycles used. `RamBus` is flat memory for tests. Vectors in `tests/vectors.rs` check registers, memory writes and cycles for chosen opcodes. A sweep covers all LD r,r opcodes. Control flow, stack, CB and DAA come next.
 
-## PR 2 (control flow, CB, DAA)
-Vectors in `tests/control.rs`, `tests/accum.rs` and `tests/cb.rs` check registers, memory writes and cycles for jumps, calls, stack operations, rotates, DAA and CB opcodes. `tests/common` holds the shared vector harness. Sweeps: all 256 CB opcodes run without halting (`tests/coverage.rs`), shifts and rotates match a bit model for all 256 values, and DAA matches `daa_reference`, a second model in `tests/accum.rs`, for all 256 A values and 8 flag combinations. `tests/coverage.rs` lists the opcodes still missing: the 11 unused bytes. Interrupts come in PR 3.
+## Control flow, CB, DAA
+Vectors in `tests/control.rs`, `tests/accum.rs` and `tests/cb.rs` check registers, memory writes and cycles for jumps, calls, stack operations, rotates, DAA and CB opcodes. `tests/common` holds the shared vector harness. Sweeps: all 256 CB opcodes run without halting (`tests/coverage.rs`), shifts and rotates match a bit model for all 256 values, and DAA matches `daa_reference`, a second model in `tests/accum.rs`, for all 256 A values and 8 flag combinations. `tests/coverage.rs` lists the opcodes still missing: the 11 unused bytes.
 
-## PR 3 (interrupts, HALT, timers)
+## Interrupts, HALT, timers
 Problem: the CPU needs IME, interrupt dispatch, HALT and timers, and the timers must advance at every bus access.
 
 Design:

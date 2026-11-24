@@ -155,10 +155,12 @@ fn failing_output_is_reported() {
         Command::Suite {
             dir: dir.clone(),
             frames: 1,
+            skip_missing: false,
         },
         Command::Suite {
             dir: dir.join("nope"),
             frames: 1,
+            skip_missing: true,
         },
     ];
     for cmd in cmds {
@@ -169,13 +171,169 @@ fn failing_output_is_reported() {
 }
 
 #[test]
-fn suite_missing_folder_skips_with_exit_zero() {
+fn suite_missing_folder_skips_only_with_the_flag() {
     let dir = temp_dir("nofolder");
     let want = p(&dir, "absent");
-    let (code, out, err) = go(&["suite", &want]);
+    let (code, out, err) = go(&["suite", &want, "--skip-missing"]);
     assert_eq!(code, 0);
     assert_eq!(out, format!("skipped: folder not found: {want}\n"));
     assert_eq!(err, "");
+    let (code, out, err) = go(&["suite", &want]);
+    assert_eq!(code, 3);
+    assert_eq!(out, "");
+    assert_eq!(err, format!("file error: {want}: folder not found\n"));
+}
+
+#[test]
+fn frames_zero_and_above_the_cap_exit_two() {
+    let (code, _, err) = go(&["run", "x.gb", "--frames", "0"]);
+    assert_eq!(code, 2);
+    assert!(err.starts_with("usage error: --frames needs a whole number above 0, got '0'\n"));
+    let (code, _, err) = go(&["run", "x.gb", "--frames", "1000001"]);
+    assert_eq!(code, 2);
+    assert!(err.starts_with("usage error: --frames must be at most 1000000, got '1000001'\n"));
+    let (code, _, _) = go(&["suite", "x", "--frames", "1000001"]);
+    assert_eq!(code, 2);
+}
+
+#[test]
+fn save_equal_to_the_rom_is_refused() {
+    let dir = temp_dir("sameas");
+    std::fs::write(dir.join("g.gb"), rom(0x03, 2, &SPIN)).unwrap();
+    let before = std::fs::read(dir.join("g.gb")).unwrap();
+    let same = p(&dir, "g.gb");
+    let dotted = p(&dir, "./g.gb");
+    for save in [same.as_str(), dotted.as_str()] {
+        let (code, _, err) = go(&["run", &p(&dir, "g.gb"), "--save", save]);
+        assert_eq!(code, 2);
+        assert!(err.starts_with("usage error: --save must not be the ROM file\n"));
+    }
+    assert_eq!(std::fs::read(dir.join("g.gb")).unwrap(), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_saves_are_refused() {
+    use std::os::unix::fs::symlink;
+    let dir = temp_dir("symsave");
+    std::fs::write(dir.join("g.gb"), rom(0x03, 2, &BATTERY_CODE)).unwrap();
+    std::fs::write(dir.join("target.sav"), [7u8; 8192]).unwrap();
+    symlink(dir.join("target.sav"), dir.join("link.sav")).unwrap();
+    symlink(dir.join("g.gb"), dir.join("rom_link.sav")).unwrap();
+    symlink(dir.join("nowhere"), dir.join("dangling.sav")).unwrap();
+    for name in ["link.sav", "rom_link.sav", "dangling.sav"] {
+        let (code, _, err) = go(&["run", &p(&dir, "g.gb"), "--save", &p(&dir, name)]);
+        assert_eq!(code, 3, "{name}");
+        assert!(err.contains("save path is a symlink"), "{err}");
+    }
+    assert_eq!(std::fs::read(dir.join("target.sav")).unwrap(), [7u8; 8192]);
+    assert!(!dir.join("nowhere").exists());
+}
+
+#[test]
+fn save_write_leaves_no_temp_file() {
+    let dir = temp_dir("atomic");
+    std::fs::write(dir.join("g.gb"), rom(0x03, 2, &BATTERY_CODE)).unwrap();
+    let (code, _, _) = go(&[
+        "run",
+        &p(&dir, "g.gb"),
+        "--frames",
+        "2",
+        "--save",
+        &p(&dir, "g.sav"),
+    ]);
+    assert_eq!(code, 0);
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["g.gb", "g.sav"]);
+}
+
+#[test]
+fn oversized_rom_and_save_exit_three() {
+    let dir = temp_dir("big");
+    let rom_big = std::fs::File::create(dir.join("big.gb")).unwrap();
+    rom_big.set_len(MAX_ROM_BYTES + 1).unwrap();
+    let (code, _, err) = go(&["run", &p(&dir, "big.gb")]);
+    assert_eq!(code, 3);
+    assert_eq!(
+        err,
+        format!(
+            "file error: {}: larger than 8388608 bytes\n",
+            p(&dir, "big.gb")
+        )
+    );
+    std::fs::write(dir.join("g.gb"), rom(0x03, 2, &SPIN)).unwrap();
+    let save_big = std::fs::File::create(dir.join("big.sav")).unwrap();
+    save_big.set_len(MAX_SAVE_BYTES + 1).unwrap();
+    let (code, _, err) = go(&["run", &p(&dir, "g.gb"), "--save", &p(&dir, "big.sav")]);
+    assert_eq!(code, 3);
+    assert!(err.ends_with("larger than 131072 bytes\n"), "{err}");
+    let (code, out, _) = go(&["suite", &dir.display().to_string(), "--frames", "1"]);
+    assert_eq!(code, 0);
+    assert!(out.contains("| big.gb | error | file error: "));
+    assert!(out.contains("larger than 8388608 bytes |"));
+}
+
+#[test]
+fn files_at_the_cap_are_read() {
+    let dir = temp_dir("atcap");
+    let mut image = rom(0x03, 2, &SPIN);
+    image.resize(MAX_ROM_BYTES as usize, 0);
+    std::fs::write(dir.join("max.gb"), image).unwrap();
+    let (code, _, err) = go(&["run", &p(&dir, "max.gb"), "--frames", "1"]);
+    assert_ne!(code, 3, "{err}");
+}
+
+#[cfg(unix)]
+#[test]
+fn suite_skips_symlinks_and_non_regular_entries() {
+    use std::os::unix::fs::symlink;
+    let dir = temp_dir("skiplinks");
+    let other = temp_dir("skipother");
+    std::fs::write(other.join("real.gb"), plain(&serial_code("Passed"))).unwrap();
+    symlink(other.join("real.gb"), dir.join("link.gb")).unwrap();
+    symlink(&other, dir.join("dirlink.gb")).unwrap();
+    symlink(other.join("none.gb"), dir.join("dangling.gb")).unwrap();
+    std::fs::create_dir(dir.join("x.gb")).unwrap();
+    std::fs::write(dir.join("x.gb/inner.gb"), plain(&serial_code("Passed"))).unwrap();
+    std::fs::write(dir.join("ok.gb"), plain(&serial_code("Passed"))).unwrap();
+    let (code, out, _) = go(&["suite", &dir.display().to_string(), "--frames", "2"]);
+    assert_eq!(code, 0);
+    let rows: Vec<&str> = out.lines().filter(|l| l.contains(".gb")).collect();
+    assert_eq!(rows, ["| ok.gb | pass | serial Passed |"]);
+    assert!(out.ends_with("Passed 1 of 1.\n"));
+}
+
+#[test]
+fn suite_reads_uppercase_extension_and_skips_a_folder_named_gb() {
+    let dir = temp_dir("upper");
+    std::fs::write(dir.join("UP.GB"), plain(&serial_code("Passed"))).unwrap();
+    std::fs::create_dir(dir.join("x.gb")).unwrap();
+    let (code, out, _) = go(&["suite", &dir.display().to_string(), "--frames", "2"]);
+    assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "| ROM | Result | Detail |\n| --- | --- | --- |\n| UP.GB | pass | serial Passed |\n\nPassed 1 of 1.\n"
+    );
+}
+
+#[test]
+fn suite_runs_an_mbc3_rom() {
+    let dir = temp_dir("mbc3");
+    std::fs::write(
+        dir.join("clock.gb"),
+        rom(0x10, 2, &serial_code("Passed")[..]),
+    )
+    .unwrap();
+    let (code, out, _) = go(&["suite", &dir.display().to_string(), "--frames", "2"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("| clock.gb | pass | serial Passed |\n"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -277,6 +435,19 @@ proptest! {
         if let Err(e) = r {
             prop_assert!(matches!(e, CliError::Save(_)));
         }
+    }
+
+    #[test]
+    fn same_rom_and_frames_give_the_same_hash_and_enough_cycles(
+        body in proptest::collection::vec(any::<u8>(), 0..0x400),
+        frames in 1u64..4,
+    ) {
+        let image = rom(0x00, 0, &body);
+        let a = run_rom(&image, frames, None).unwrap();
+        let b = run_rom(&image, frames, None).unwrap();
+        prop_assert_eq!(a.hash, b.hash);
+        prop_assert_eq!(a.cycles, b.cycles);
+        prop_assert!(a.cycles >= frames * FRAME_CYCLES);
     }
 
     #[test]

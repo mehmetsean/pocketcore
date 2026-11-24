@@ -12,7 +12,7 @@ Actions stays off while the repo is private, so the job also has a public-repo c
 - One job on `ubuntu-latest` with the stable toolchain only. No OS or toolchain matrix.
 - `timeout-minutes` on every job.
 - Cargo cache through a cache action.
-- No browser jobs until the web demo exists (PR 13).
+- No browser jobs until the web demo exists.
 
 ## Consequences
 Docs-only pull requests start no run. If branch protection later requires the check, a docs-only PR needs a fallback job or a ruleset exception. This ADR is numbered 11 because ADRs 4 to 10 are reserved in `docs/spec.md`.

@@ -9,7 +9,7 @@ scripts/run_suites.sh /path/to/your/test-roms
 scripts/run_suites.sh /path/to/your/test-roms 8000
 ```
 
-The second number is the frame cap per ROM (default 4000). The script prints the table below for every `.gb` file in the folder, sorted by name, and skips with exit code 0 when the folder is missing.
+The second number is the frame cap per ROM (default 4000). The script prints the table below for every `.gb` file in the folder, sorted by name, and returns exit code 3 when the folder is missing. Add `--skip-missing` (`scripts/run_suites.sh --skip-missing <folder>`) to skip with exit code 0 instead. There is no total time cap: every ROM runs up to the frame cap. Files over 8 MiB, symlinks and folders are not run.
 
 Result values:
 - pass: serial text ends in `Passed`, or B, C, D, E, H, L equal 3, 5, 8, 13, 21, 34 after `LD B,B`.
@@ -21,5 +21,7 @@ Result values:
 | --- | --- | --- |
 
 Passed 0 of 0.
+
+ROM integrity is not pinned yet: `scripts/suites.sha256` has no hashes, so a result cannot be tied to an exact ROM file.
 
 Limits: no boot ROM, the registers are set to the documented post-boot values (ADR 3). Serial is read by the runner, not by the core (ADR 14). The acid2 ROMs are not supported by the runner.

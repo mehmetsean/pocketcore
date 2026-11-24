@@ -27,7 +27,7 @@ fn halted_cpu_still_reaches_the_frame_count() {
 }
 
 #[test]
-fn blank_screen_hash_is_offset_times_prime_power() {
+fn blank_screen_hash_is_the_independent_literal() {
     let r = run_rom(&plain(&SPIN), 3, None).unwrap();
     assert_eq!(r.hash, blank_hash());
 }
@@ -36,14 +36,23 @@ fn blank_screen_hash_is_offset_times_prime_power() {
 fn tile_row_hash_matches_the_hand_drawn_picture() {
     let code = [0x21, 0x00, 0x80, 0x3E, 0xFF, 0x22, 0x22, 0x18, 0xFE];
     let r = run_rom(&plain(&code), 3, None).unwrap();
-    let mut shot = vec![0u8; 160 * 144];
-    for y in (0..144).step_by(8) {
-        for x in 0..160 {
-            shot[y * 160 + x] = 3;
-        }
-    }
-    assert_eq!(r.hash, fnv1a(&shot));
+    assert_eq!(r.hash, 0xc4e2_c171_9d0c_3465);
     assert_ne!(r.hash, blank_hash());
+}
+
+#[test]
+fn fnv_of_a_small_buffer_is_the_hand_computed_literal() {
+    assert_eq!(fnv1a(&[1, 2, 3]), 0xd0aa_6218_672c_f5ab);
+    assert_eq!(fnv1a(&[0]), 0xaf63_bd4c_8601_b7df);
+}
+
+#[test]
+fn serial_buffer_is_capped() {
+    let code = [0x3E, 0x41, 0xE0, 0x01, 0x3E, 0x81, 0xE0, 0x02, 0x18, 0xF6];
+    let r = run_rom(&plain(&code), 100, None).unwrap();
+    assert_eq!(r.serial.len(), MAX_SERIAL_BYTES);
+    assert_eq!(MAX_SERIAL_BYTES, 65_536);
+    assert!(r.serial.iter().all(|b| *b == 0x41));
 }
 
 #[test]

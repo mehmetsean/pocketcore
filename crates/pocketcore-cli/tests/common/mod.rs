@@ -48,7 +48,5 @@ pub fn signature_code(b: u8, c: u8, d: u8, e: u8, h: u8, l: u8) -> Vec<u8> {
 }
 
 pub fn blank_hash() -> u64 {
-    let offset: u64 = 0xcbf2_9ce4_8422_2325;
-    let prime: u64 = 0x0000_0100_0000_01b3;
-    offset.wrapping_mul(prime.wrapping_pow(160 * 144))
+    0xeca4_7f65_4990_2b25
 }

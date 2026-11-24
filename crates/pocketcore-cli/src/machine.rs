@@ -4,6 +4,9 @@ use pocketcore_core::{Cartridge, Cpu, SysBus};
 /// M-cycles in one frame.
 pub const FRAME_CYCLES: u64 = 17_556;
 
+/// Serial buffer cap.
+pub const MAX_SERIAL_BYTES: usize = 64 * 1024;
+
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
@@ -114,7 +117,9 @@ impl Machine {
         if self.bus.mem[0xFF02] & 0x81 != 0x81 {
             return;
         }
-        self.serial.push(self.bus.mem[0xFF01]);
+        if self.serial.len() < MAX_SERIAL_BYTES {
+            self.serial.push(self.bus.mem[0xFF01]);
+        }
         self.bus.mem[0xFF02] &= 0x7F;
         if self.verdict.is_none() {
             if self.serial.ends_with(b"Passed") {
@@ -187,8 +192,8 @@ mod tests {
     }
 
     #[test]
-    fn fnv_zero_bytes_is_offset_times_prime_power() {
-        let h = FNV_OFFSET.wrapping_mul(FNV_PRIME.wrapping_pow(23040));
-        assert_eq!(fnv1a(&[0u8; 23040]), h);
+    fn fnv_small_buffers_match_python() {
+        assert_eq!(fnv1a(&[0]), 0xaf63_bd4c_8601_b7df);
+        assert_eq!(fnv1a(&[1, 2, 3]), 0xd0aa_6218_672c_f5ab);
     }
 }

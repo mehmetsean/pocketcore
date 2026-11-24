@@ -6,6 +6,9 @@ pub const DEFAULT_RUN_FRAMES: u64 = 60;
 /// Suite default.
 pub const DEFAULT_SUITE_FRAMES: u64 = 4000;
 
+/// Frame cap.
+pub const MAX_FRAMES: u64 = 1_000_000;
+
 /// Parsed command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -24,6 +27,8 @@ pub enum Command {
         dir: PathBuf,
         /// Frame cap.
         frames: u64,
+        /// Skip flag.
+        skip_missing: bool,
     },
     /// Print usage.
     Help,
@@ -32,13 +37,16 @@ pub enum Command {
 /// Usage text.
 pub const USAGE: &str = "usage:
   pocketcore-cli run <rom> [--frames N] [--save <file>]
-  pocketcore-cli suite <dir> [--frames N]
+  pocketcore-cli suite <dir> [--frames N] [--skip-missing]
   pocketcore-cli help
 exit codes: 0 ok, 2 usage, 3 file, 4 bad ROM, 5 bad save";
 
 fn number(flag: &str, text: &str) -> Result<u64, CliError> {
     match text.parse::<u64>() {
-        Ok(n) if n > 0 => Ok(n),
+        Ok(n) if n > 0 && n <= MAX_FRAMES => Ok(n),
+        Ok(n) if n > MAX_FRAMES => Err(CliError::Usage(format!(
+            "{flag} must be at most {MAX_FRAMES}, got '{text}'"
+        ))),
         _ => Err(CliError::Usage(format!(
             "{flag} needs a whole number above 0, got '{text}'"
         ))),
@@ -53,6 +61,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, CliError> {
     let mut positional: Option<PathBuf> = None;
     let mut frames: Option<u64> = None;
     let mut save: Option<PathBuf> = None;
+    let mut skip_missing = false;
     let is_run = match name.as_str() {
         "run" => true,
         "suite" => false,
@@ -74,6 +83,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, CliError> {
                     .ok_or_else(|| CliError::Usage("--save needs a file".to_string()))?;
                 save = Some(PathBuf::from(v));
             }
+            "--skip-missing" if !is_run => skip_missing = true,
             flag if flag.starts_with("--") => {
                 return Err(CliError::Usage(format!("unknown option '{flag}'")));
             }
@@ -99,6 +109,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, CliError> {
         Ok(Command::Suite {
             dir: path,
             frames: frames.unwrap_or(DEFAULT_SUITE_FRAMES),
+            skip_missing,
         })
     }
 }
@@ -153,14 +164,24 @@ mod tests {
             parse_args(&a(&["suite", "roms"])),
             Ok(Command::Suite {
                 dir: PathBuf::from("roms"),
-                frames: 4000
+                frames: 4000,
+                skip_missing: false
             })
         );
         assert_eq!(
             parse_args(&a(&["suite", "roms", "--frames", "9"])),
             Ok(Command::Suite {
                 dir: PathBuf::from("roms"),
-                frames: 9
+                frames: 9,
+                skip_missing: false
+            })
+        );
+        assert_eq!(
+            parse_args(&a(&["suite", "roms", "--skip-missing"])),
+            Ok(Command::Suite {
+                dir: PathBuf::from("roms"),
+                frames: 4000,
+                skip_missing: true
             })
         );
     }
@@ -216,6 +237,24 @@ mod tests {
                 format!("--frames needs a whole number above 0, got '{bad}'")
             );
         }
+    }
+
+    #[test]
+    fn frames_above_the_cap_are_rejected() {
+        let ok = parse_args(&a(&["run", "g.gb", "--frames", "1000000"]));
+        assert!(ok.is_ok());
+        for big in ["1000001", "99999999"] {
+            let m = usage_text(parse_args(&a(&["run", "g.gb", "--frames", big])));
+            assert_eq!(m, format!("--frames must be at most 1000000, got '{big}'"));
+        }
+    }
+
+    #[test]
+    fn skip_missing_is_for_suite_only() {
+        assert_eq!(
+            usage_text(parse_args(&a(&["run", "g.gb", "--skip-missing"]))),
+            "unknown option '--skip-missing'"
+        );
     }
 
     #[test]

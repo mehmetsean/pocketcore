@@ -22,6 +22,13 @@ pub enum CliError {
         /// System message.
         message: String,
     },
+    /// Too big.
+    TooLarge {
+        /// Path involved.
+        path: String,
+        /// Size cap.
+        max: u64,
+    },
     /// Cartridge rejected.
     Cart(CartError),
     /// Save rejected.
@@ -33,7 +40,7 @@ impl CliError {
     pub fn exit_code(&self) -> i32 {
         match self {
             CliError::Usage(_) => EXIT_USAGE,
-            CliError::Io { .. } => EXIT_IO,
+            CliError::Io { .. } | CliError::TooLarge { .. } => EXIT_IO,
             CliError::Cart(_) => EXIT_CART,
             CliError::Save(_) => EXIT_SAVE,
         }
@@ -52,6 +59,9 @@ impl fmt::Display for CliError {
         match self {
             CliError::Usage(m) => write!(f, "usage error: {m}"),
             CliError::Io { path, message } => write!(f, "file error: {path}: {message}"),
+            CliError::TooLarge { path, max } => {
+                write!(f, "file error: {path}: larger than {max} bytes")
+            }
             CliError::Cart(e) => write!(f, "bad ROM: {e}"),
             CliError::Save(e) => write!(f, "bad save: {e}"),
         }

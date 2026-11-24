@@ -16,4 +16,4 @@ Option (b) for both. `crates/pocketcore-cli/benches/core.rs` runs the same hand-
 The CLI treats a write of 0x81 to 0xFF02 as a sent byte: it records the value at 0xFF01 and clears bit 7. A log that ends in `Passed` is a pass and one that ends in `Failed` is a fail. After an `LD B,B` (0x40), B, C, D, E, H, L equal to 3, 5, 8, 13, 21, 34 is a pass and all six equal to 0x42 is a fail. The first verdict is kept. A ROM with no verdict inside the frame cap is a timeout. There is no serial interrupt and no clock for the MBC3 timer in the CLI.
 
 ## Consequences
-CI is planned to build the bench and not time it. Numbers in `docs/benchmark.md` come from one machine and are printed by `scripts/bench.sh`. If the serial unit moves into the core later, the polling in `machine.rs` is removed and its tests stay.
+CI builds the bench and does not time it. Numbers in `docs/benchmark.md` come from one machine and are printed by `scripts/bench.sh`. If the serial unit moves into the core later, the polling in `machine.rs` is removed and its tests stay.
