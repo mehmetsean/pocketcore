@@ -10,7 +10,9 @@ mod timer;
 
 pub use bus::{Bus, RamBus};
 pub use cpu::Cpu;
-pub use ppu::{Ppu, DOTS_PER_FRAME, DOTS_PER_LINE, IRQ_STAT, IRQ_VBLANK, LINES, VBLANK_LINE};
+pub use ppu::{
+    Ppu, DOTS_PER_FRAME, DOTS_PER_LINE, HEIGHT, IRQ_STAT, IRQ_VBLANK, LINES, VBLANK_LINE, WIDTH,
+};
 pub use regs::{Regs, FLAG_C, FLAG_H, FLAG_N, FLAG_Z};
 pub use sysbus::SysBus;
 pub use timer::Timer;

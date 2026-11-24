@@ -33,6 +33,9 @@ impl SysBus {
             self.iflag |= 0x04;
         }
         self.iflag |= self.ppu.tick();
+        if self.ppu.take_line_due() {
+            self.ppu.render_line(&self.mem[0x8000..0xA000]);
+        }
     }
 }
 
@@ -78,5 +81,29 @@ impl Bus for SysBus {
 
     fn clear_if(&mut self, bit: u8) {
         self.iflag &= !(1 << bit);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_is_drawn_from_vram_through_the_bus() {
+        let mut b = SysBus::new();
+        b.mem[0x8010] = 0xFF;
+        b.mem[0x8011] = 0xFF;
+        b.mem[0x9800] = 1;
+        b.write(0xFF47, 0xE4);
+        b.write(0xFF40, 0x91);
+        for _ in 0..crate::ppu::DOTS_PER_FRAME / 4 {
+            b.idle();
+        }
+        let fb = b.ppu.framebuffer();
+        assert_eq!(fb[0], 3);
+        assert_eq!(fb[7], 3);
+        assert_eq!(fb[8], 0);
+        assert_eq!(fb[8 * 160], 0);
+        assert_eq!(fb[160 * 144 - 1], 0);
     }
 }
