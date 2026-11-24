@@ -154,6 +154,7 @@ fn read_reg(c: &mut Cartridge, reg: u8) -> u8 {
 fn mbc3_rtc_latch_through_the_bus() {
     let mut c = cart(0x10, 0, 2);
     c.write(0x0000, 0x0A);
+    c.set_time(0);
     c.set_time(3725);
     assert_eq!(read_reg(&mut c, 0x08), 0);
     latch(&mut c);
@@ -171,6 +172,7 @@ fn mbc3_rtc_latch_through_the_bus() {
 #[test]
 fn mbc3_rtc_needs_ram_enable() {
     let mut c = cart(0x0F, 0, 0);
+    c.set_time(0);
     c.set_time(9);
     latch(&mut c);
     c.write(0x4000, 0x08);
@@ -211,6 +213,7 @@ fn mbc3_rtc_write_halt_and_day_carry() {
 fn mbc3_rtc_carry_bit_sets_and_clears() {
     let mut c = cart(0x0F, 0, 0);
     c.write(0x0000, 0x0A);
+    c.set_time(0);
     c.set_time(512 * 86_400 + 3);
     latch(&mut c);
     assert_eq!(read_reg(&mut c, 0x0C), 0x80);
@@ -227,6 +230,7 @@ fn rtc_bytes_are_saved_with_battery_ram() {
     c.write(0x0000, 0x0A);
     c.write(0x4000, 0);
     c.write(0xA000, 0x77);
+    c.set_time(0);
     c.set_time(100);
     latch(&mut c);
     let save = c.save_ram();
@@ -298,6 +302,115 @@ fn mbc5_save_round_trip() {
     d.write(0x4000, 3);
     assert_eq!(d.read(0xBFFF), 0x99);
     assert_eq!(d.save_ram(), save);
+}
+
+#[test]
+fn mbc3_unmapped_ram_banks_read_ff() {
+    for kind in [0x13, 0x10] {
+        let mut c = cart(kind, 0, 3);
+        c.write(0x0000, 0x0A);
+        c.write(0x4000, 0);
+        c.write(0xA000, 0x55);
+        let mut banks: Vec<u8> = (4..8).collect();
+        banks.extend(0x0D..=0xFF);
+        for bank in banks {
+            c.write(0x4000, bank);
+            assert_eq!(c.read(0xA000), 0xFF, "type {kind:#04x} bank {bank:#04x}");
+        }
+    }
+}
+
+#[test]
+fn clock_registers_read_on_type_0x0f() {
+    let mut c = cart(0x0F, 0, 0);
+    c.write(0x0000, 0x0A);
+    c.set_time(0);
+    c.set_time(2 * 86_400 + 3 * 3600 + 4 * 60 + 5);
+    latch(&mut c);
+    let wanted = [5, 4, 3, 2, 0];
+    for (i, w) in wanted.iter().enumerate() {
+        assert_eq!(read_reg(&mut c, 8 + i as u8), *w);
+    }
+    assert_eq!(read_reg(&mut c, 0x07), 0xFF);
+    assert_eq!(read_reg(&mut c, 0x0D), 0xFF);
+    for bank in 0..4 {
+        assert_eq!(read_reg(&mut c, bank), 0xFF);
+    }
+}
+
+#[test]
+fn clock_writes_reduce_with_modulo() {
+    let mut c = cart(0x0F, 0, 0);
+    c.write(0x0000, 0x0A);
+    c.set_time(0);
+    c.write(0x4000, 0x08);
+    c.write(0xA000, 60);
+    c.write(0x4000, 0x0A);
+    c.write(0xA000, 24);
+    latch(&mut c);
+    assert_eq!(read_reg(&mut c, 0x08), 0);
+    assert_eq!(read_reg(&mut c, 0x0A), 0);
+    c.write(0x4000, 0x08);
+    c.write(0xA000, 61);
+    c.write(0x4000, 0x0A);
+    c.write(0xA000, 25);
+    latch(&mut c);
+    assert_eq!(read_reg(&mut c, 0x08), 1);
+    assert_eq!(read_reg(&mut c, 0x0A), 1);
+}
+
+#[test]
+fn first_time_value_is_a_baseline() {
+    let mut c = cart(0x0F, 0, 0);
+    c.write(0x0000, 0x0A);
+    c.set_time(1_700_000_000);
+    latch(&mut c);
+    assert_eq!(read_reg(&mut c, 0x08), 0);
+    assert_eq!(read_reg(&mut c, 0x0B), 0);
+    c.set_time(1_700_000_000 + 61);
+    latch(&mut c);
+    assert_eq!(read_reg(&mut c, 0x08), 1);
+    assert_eq!(read_reg(&mut c, 0x09), 1);
+}
+
+#[test]
+fn huge_time_leaves_the_clock_running() {
+    let mut c = cart(0x0F, 0, 0);
+    c.write(0x0000, 0x0A);
+    c.set_time(1_700_000_000);
+    c.set_time(u64::MAX);
+    c.set_time(1_700_000_005);
+    latch(&mut c);
+    assert_eq!(read_reg(&mut c, 0x08), 5);
+    let mut save = c.save_ram();
+    let n = save.len();
+    save[n - 8..].copy_from_slice(&u64::MAX.to_le_bytes());
+    let mut d = cart(0x0F, 0, 0);
+    d.load_ram(&save).unwrap();
+    d.write(0x0000, 0x0A);
+    d.set_time(1_700_000_100);
+    d.set_time(1_700_000_103);
+    latch(&mut d);
+    assert_eq!(read_reg(&mut d, 0x08), 8);
+}
+
+#[test]
+fn clock_save_layout_is_pinned() {
+    let mut c = cart(0x10, 0, 3);
+    c.write(0x0000, 0x0A);
+    c.set_time(1_700_000_000);
+    for (reg, value) in [(8, 5), (9, 4), (10, 3), (11, 2), (12, 1)] {
+        c.write(0x4000, reg);
+        c.write(0xA000, value);
+    }
+    c.set_time(1_700_000_010);
+    latch(&mut c);
+    let save = c.save_ram();
+    assert_eq!(save.len(), 0x8000 + 18);
+    let wanted = [
+        15, 4, 3, 2, 1, 15, 4, 3, 2, 1, 0x0A, 0xF1, 0x53, 0x65, 0, 0, 0, 0,
+    ];
+    assert_eq!(save[0x8000..], wanted);
 }
 
 const KINDS: [u8; 8] = [0x0F, 0x10, 0x11, 0x13, 0x19, 0x1A, 0x1B, 0x12];

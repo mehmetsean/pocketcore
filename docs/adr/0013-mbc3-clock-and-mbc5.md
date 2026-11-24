@@ -3,7 +3,7 @@
 Status: accepted
 
 ## Context
-Item 2 in docs/spec.md lists MBC3 with a real time clock and MBC5. The core has no I/O and ADR 8 says it holds no clock, so it cannot read the system time. A save must stay plain bytes.
+Item 2 in docs/spec.md lists MBC3 with a real time clock and MBC5. The core has no I/O and ADR 1 and docs/design.md say it holds no clock, so it cannot read the system time. A save must stay plain bytes.
 
 ## Options
 - Clock source: (a) a `Clock` trait object inside the cartridge; (b) the frontend pushes the current Unix seconds with `set_time`. Option (a) makes `Cartridge` harder to keep `Clone` and `Debug`. Option (b) keeps the type plain and makes tests exact, because a test passes any number it wants.
@@ -12,7 +12,7 @@ Item 2 in docs/spec.md lists MBC3 with a real time clock and MBC5. The core has 
 - MBC5 rumble types (0x1C to 0x1E): not added, because they need a rumble output that the core does not have.
 
 ## Decision
-`Cartridge::set_time(unix_seconds)` stores the time; it does nothing on a cartridge without a clock. `has_rtc()` tells the frontend whether to call it. Time that goes backwards adds nothing.
+`Cartridge::set_time(unix_seconds)` stores the time; it does nothing on a cartridge without a clock. `has_rtc()` tells the frontend whether to call it. Time that goes backwards adds nothing. The first `set_time` on a clock that was not loaded from a save only sets the starting point and adds nothing, so passing the current Unix time to a new cartridge does not add the whole epoch. The first `set_time` after `load_ram` adds the time since the saved update; if the saved time is later than the given time, it is reduced to the given time. A time above 253402300799 (the year 9999) is ignored, so `set_time(u64::MAX)` cannot freeze the clock. Before the first `set_time`, a latch adds nothing.
 
 Types accepted besides ADR 12: 0x0F to 0x13 (MBC3, with a clock for 0x0F and 0x10) and 0x19 to 0x1B (MBC5). Everything else, including 0x1C to 0x1E, returns `Unsupported`.
 

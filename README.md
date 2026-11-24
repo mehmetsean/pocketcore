@@ -11,9 +11,11 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 cargo run -p pocketcore-cli
+(cd fuzz && cargo check)
 ```
 
-The cartridge fuzz target needs nightly Rust and cargo-fuzz: `cargo fuzz run cartridge_parse` from the repo root. It is not run in CI.
+The cartridge fuzz target needs nightly Rust and cargo-fuzz: `cargo fuzz run cartridge_parse` from the repo root. It is not run in CI. To check that it builds: `cd fuzz && cargo check`.
+
 `crates/pocketcore-core/tests/vectors.rs` holds hand-written instruction vectors (start state, bytes, expected registers, memory writes, cycles). `tests/program.rs` runs a 9 byte program.
 
 ## Honest limits

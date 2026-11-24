@@ -708,6 +708,18 @@ mod tests {
         assert!(r.load_ram(&[1]).is_err());
     }
 
+    #[test]
+    fn two_bank_rom_with_low_126_wraps_to_bank_zero() {
+        let mut rom = build(1, 0, 0);
+        tag(&mut rom);
+        let mut c = Cartridge::parse(&rom).unwrap();
+        c.write(0x2000, 126);
+        c.write(0x4000, 0);
+        assert_eq!(tagged(&c, 0x4000), MARK0);
+        c.write(0x6000, 1);
+        assert_eq!(tagged(&c, 0x0000), MARK0);
+    }
+
     proptest! {
         #[test]
         fn bank_wrap_for_every_rom_size(
