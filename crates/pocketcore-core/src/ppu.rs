@@ -42,6 +42,12 @@ pub struct Ppu {
     fb: Vec<u8>,
 }
 
+impl Default for Ppu {
+    fn default() -> Self {
+        Ppu::new()
+    }
+}
+
 impl Ppu {
     /// New PPU, LCD off.
     pub fn new() -> Ppu {
