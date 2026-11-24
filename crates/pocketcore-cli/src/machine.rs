@@ -158,9 +158,13 @@ impl Machine {
         self.cpu.m_cycles
     }
 
-    /// Screen hash.
+    /// Shade hash, RGB in CGB.
     pub fn frame_hash(&self) -> u64 {
-        fnv1a(self.bus.ppu.framebuffer())
+        if self.bus.cgb.enabled {
+            fnv1a(self.bus.ppu.framebuffer_rgb())
+        } else {
+            fnv1a(self.bus.ppu.framebuffer())
+        }
     }
 
     /// Cartridge title.

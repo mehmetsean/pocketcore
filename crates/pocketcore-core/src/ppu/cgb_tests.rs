@@ -75,6 +75,52 @@ fn x_flip_mirrors_the_tile_columns() {
 }
 
 #[test]
+fn signed_tile_ids_read_from_0x8800_to_0x97ff() {
+    let mut v0 = mem();
+    v0[0x800] = 0xFF;
+    v0[0x1000] = 0x80;
+    v0[0x0FF0] = 0x0F;
+    v0[0x1800] = 0x80;
+    v0[0x1801] = 0x00;
+    v0[0x1802] = 0xFF;
+    let mut bg = ColorRam::new();
+    pal(&mut bg, 0, 1, 0x001F);
+    let mut p = ppu(0x81);
+    draw(&mut p, &v0, &mem(), &no_oam(), &bg, &ColorRam::new());
+    for x in 0..8 {
+        assert_eq!(px(&p, x, 0), RED, "id 0x80 column {x}");
+    }
+    assert_eq!(px(&p, 8, 0), RED);
+    assert_eq!(px(&p, 9, 0), BLACK);
+    assert_eq!(px(&p, 16, 0), BLACK);
+    assert_eq!(px(&p, 19, 0), BLACK);
+    assert_eq!(px(&p, 20, 0), RED);
+    assert_eq!(px(&p, 23, 0), RED);
+}
+
+fn flip_row(flags: u8) -> Vec<[u8; 3]> {
+    let mut v0 = mem();
+    v0[0x20] = 0x80;
+    let mut obj = ColorRam::new();
+    pal(&mut obj, 0, 1, 0x03E0);
+    let mut oam = no_oam();
+    oam[..4].copy_from_slice(&[16, 8, 2, flags]);
+    let mut p = ppu(0x93);
+    draw(&mut p, &v0, &mem(), &oam, &ColorRam::new(), &obj);
+    (0..8).map(|x| px(&p, x, 0)).collect()
+}
+
+#[test]
+fn sprite_x_flip_mirrors_the_columns() {
+    let plain = flip_row(0);
+    assert_eq!(plain[0], GREEN);
+    assert!(plain[1..].iter().all(|c| *c == BLACK));
+    let flipped = flip_row(0x20);
+    assert_eq!(flipped[7], GREEN);
+    assert!(flipped[..7].iter().all(|c| *c == BLACK));
+}
+
+#[test]
 fn y_flip_reads_the_tile_rows_from_the_bottom() {
     let mut v0 = mem();
     let mut v1 = mem();
