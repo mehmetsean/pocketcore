@@ -23,7 +23,7 @@ Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no th
 7. Extras after the core passes its suites: save states, rewind, fast forward, debugger view (registers, disassembly, memory, tile viewer).
 
 ## Non-goals
-No boot ROM, no Nintendo logo data, no commercial ROMs anywhere (repo, CI, demo, screenshots). No ROM downloading, library or index features. No Super Game Boy, no GBA, no link cable over a network, no JIT, no netplay, no cheats database. No iOS or App Store work in v0.1. No console names or logos in the product name, icon or art. The word "pocket" alone is a plain English word and is kept. Not cycle-exact at the sub-dot level of every undocumented behavior; failing cases are listed in results.md.
+No boot ROM, no Nintendo logo data, no commercial ROMs anywhere (repo, CI, demo, screenshots). No ROM downloading, library or index features. No Super Game Boy, no GBA, no link cable over a network, no JIT, no netplay, no cheats database. No iOS or App Store work in v0.1. No console names or logos in the product name, icon or art. Not cycle-exact at the sub-dot level of every undocumented behavior; failing cases are listed in results.md.
 
 ## Design options and choice
 - Timing model: (a) step CPU, then catch up other units by the cycles used; (b) tick every component each M-cycle from the bus on each memory access. Chosen (b): the bus advances timers, PPU and DMA at each access, which is what mem_timing and the Mooneye tests need. Cost is speed, measured in the benchmark.
