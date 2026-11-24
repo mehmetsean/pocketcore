@@ -20,6 +20,8 @@ pub const WIDTH: usize = 160;
 /// Screen height.
 pub const HEIGHT: usize = 144;
 
+mod cgb_line;
+
 /// PPU drawing.
 #[derive(Clone, Debug)]
 pub struct Ppu {
@@ -40,6 +42,7 @@ pub struct Ppu {
     win_line: u8,
     due: bool,
     fb: Vec<u8>,
+    rgb: Vec<u8>,
 }
 
 impl Default for Ppu {
@@ -69,12 +72,18 @@ impl Ppu {
             win_line: 0,
             due: false,
             fb: vec![0; WIDTH * HEIGHT],
+            rgb: Vec::new(),
         }
     }
 
     /// Framebuffer, 160x144 shade indices 0 to 3, row by row.
     pub fn framebuffer(&self) -> &[u8] {
         &self.fb
+    }
+
+    /// CGB color output, 3 bytes per pixel, empty until a CGB line is drawn.
+    pub fn framebuffer_rgb(&self) -> &[u8] {
+        &self.rgb
     }
 
     /// True once when a visible line is ready to draw.
@@ -330,6 +339,8 @@ impl Ppu {
     }
 }
 
+#[cfg(test)]
+mod cgb_tests;
 #[cfg(test)]
 mod sprite_tests;
 
