@@ -78,6 +78,7 @@ name = "pocketcore-cli"
 version = "0.0.1"
 dependencies = [
  "pocketcore-core",
+ "proptest",
 ]
 
 [[package]]

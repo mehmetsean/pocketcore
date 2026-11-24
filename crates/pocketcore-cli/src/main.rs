@@ -1,10 +1,7 @@
-use pocketcore_core::{Cpu, RamBus};
+use std::process::ExitCode;
 
-fn main() {
-    let program = [0x3E, 0x05, 0x06, 0x03, 0x80, 0x76];
-    let mut bus = RamBus::new();
-    bus.load(0, &program);
-    let mut cpu = Cpu::new();
-    let steps = cpu.run(&mut bus, 100);
-    println!("done: a={} steps={}", cpu.regs.a, steps);
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let code = pocketcore_cli::main_with(&args, &mut std::io::stdout(), &mut std::io::stderr());
+    ExitCode::from(code as u8)
 }

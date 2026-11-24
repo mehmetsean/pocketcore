@@ -1,0 +1,203 @@
+mod common;
+use common::*;
+use pocketcore_cli::*;
+
+const BATTERY_CODE: [u8; 21] = [
+    0x3E, 0x0A, 0xEA, 0x00, 0x00, 0xFA, 0x00, 0xA0, 0xE0, 0x01, 0x3E, 0x81, 0xE0, 0x02, 0x3E, 0x5A,
+    0xEA, 0x00, 0xA0, 0x18, 0xFE,
+];
+
+#[test]
+fn serial_text_is_collected_in_order() {
+    let r = run_rom(&plain(&serial_code("Hi!")), 2, None).unwrap();
+    assert_eq!(r.serial, b"Hi!");
+}
+
+#[test]
+fn run_covers_the_requested_cycles() {
+    let r = run_rom(&plain(&SPIN), 3, None).unwrap();
+    assert!(r.cycles >= 3 * 17_556);
+    assert!(r.cycles < 3 * 17_556 + 7);
+}
+
+#[test]
+fn halted_cpu_still_reaches_the_frame_count() {
+    let r = run_rom(&plain(&[0x76]), 2, None).unwrap();
+    assert!(r.cycles >= 2 * 17_556);
+}
+
+#[test]
+fn blank_screen_hash_is_offset_times_prime_power() {
+    let r = run_rom(&plain(&SPIN), 3, None).unwrap();
+    assert_eq!(r.hash, blank_hash());
+}
+
+#[test]
+fn tile_row_hash_matches_the_hand_drawn_picture() {
+    let code = [0x21, 0x00, 0x80, 0x3E, 0xFF, 0x22, 0x22, 0x18, 0xFE];
+    let r = run_rom(&plain(&code), 3, None).unwrap();
+    let mut shot = vec![0u8; 160 * 144];
+    for y in (0..144).step_by(8) {
+        for x in 0..160 {
+            shot[y * 160 + x] = 3;
+        }
+    }
+    assert_eq!(r.hash, fnv1a(&shot));
+    assert_ne!(r.hash, blank_hash());
+}
+
+#[test]
+fn same_rom_gives_the_same_hash_twice() {
+    let rom = plain(&serial_code("ab"));
+    assert_eq!(
+        run_rom(&rom, 2, None).unwrap().hash,
+        run_rom(&rom, 2, None).unwrap().hash
+    );
+}
+
+#[test]
+fn title_is_read_from_the_header() {
+    let mut r = plain(&SPIN);
+    r[0x134..0x137].copy_from_slice(b"ABC");
+    r[0x14D] = r[0x14D].wrapping_sub(0x41 + 0x42 + 0x43);
+    assert_eq!(run_rom(&r, 1, None).unwrap().title, "ABC");
+}
+
+#[test]
+fn battery_ram_comes_back_as_plain_bytes() {
+    let r = run_rom(&rom(0x03, 2, &BATTERY_CODE), 2, None).unwrap();
+    assert_eq!(r.serial, [0u8]);
+    let save = r.save.unwrap();
+    assert_eq!(save.len(), 0x2000);
+    assert_eq!(save[0], 0x5A);
+    assert_eq!(save[1], 0);
+}
+
+#[test]
+fn saved_bytes_are_loaded_on_the_next_run() {
+    let image = rom(0x03, 2, &BATTERY_CODE);
+    let mut save = vec![0u8; 0x2000];
+    save[0] = 0x31;
+    let r = run_rom(&image, 2, Some(&save)).unwrap();
+    assert_eq!(r.serial, [0x31]);
+}
+
+#[test]
+fn no_battery_means_no_save() {
+    assert_eq!(run_rom(&plain(&SPIN), 1, None).unwrap().save, None);
+    let ram_only = rom(0x02, 2, &SPIN);
+    assert_eq!(run_rom(&ram_only, 1, None).unwrap().save, None);
+}
+
+#[test]
+fn save_of_the_wrong_length_is_rejected() {
+    let image = rom(0x03, 2, &BATTERY_CODE);
+    let e = run_rom(&image, 1, Some(&[0u8; 5])).unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "bad save: save has 5 bytes, cartridge RAM has 8192"
+    );
+    assert_eq!(e.exit_code(), 5);
+}
+
+#[test]
+fn save_is_ignored_without_a_battery() {
+    let r = run_rom(&plain(&SPIN), 1, Some(&[1, 2, 3]));
+    assert!(r.is_ok());
+}
+
+#[test]
+fn bad_rom_errors_are_typed() {
+    let e = run_rom(&[], 1, None).unwrap_err();
+    assert_eq!(e, CliError::Cart(pocketcore_core::CartError::TooShort(0)));
+    assert_eq!(
+        e.to_string(),
+        "bad ROM: image has 0 bytes, header needs 336"
+    );
+    assert_eq!(e.exit_code(), 4);
+
+    let mut sum = plain(&SPIN);
+    sum[0x14D] ^= 0xFF;
+    assert_eq!(
+        run_rom(&sum, 1, None).unwrap_err().to_string(),
+        "bad ROM: header checksum 0x18, computed 0xe7"
+    );
+
+    let mapper = rom(0x20, 0, &SPIN);
+    assert_eq!(
+        run_rom(&mapper, 1, None).unwrap_err().to_string(),
+        "bad ROM: cartridge type 0x20 is not supported"
+    );
+
+    let mut short = plain(&SPIN);
+    short.truncate(0x4000);
+    assert_eq!(
+        run_rom(&short, 1, None).unwrap_err().to_string(),
+        "bad ROM: header declares 32768 bytes, image has 16384"
+    );
+}
+
+#[test]
+fn verdict_texts_and_pass_flags() {
+    assert!(Verdict::SerialPass.passed());
+    assert!(Verdict::SignaturePass.passed());
+    assert!(!Verdict::SerialFail.passed());
+    assert!(!Verdict::SignatureFail.passed());
+    assert_eq!(Verdict::SerialPass.detail(), "serial Passed");
+    assert_eq!(Verdict::SerialFail.detail(), "serial Failed");
+    assert_eq!(
+        Verdict::SignaturePass.detail(),
+        "register signature 3 5 8 13 21 34"
+    );
+    assert_eq!(Verdict::SignatureFail.detail(), "register signature 0x42");
+}
+
+#[test]
+fn serial_verdicts() {
+    let cases = [
+        ("cpu_instrs\n\nPassed", Some(Verdict::SerialPass)),
+        ("01:Failed", Some(Verdict::SerialFail)),
+        ("Pass", None),
+        ("passed", None),
+    ];
+    for (text, want) in cases {
+        let mut m = Machine::new(&plain(&serial_code(text)), None).unwrap();
+        m.run(3, false);
+        assert_eq!(m.verdict(), want, "{text}");
+        assert_eq!(m.serial(), text.as_bytes());
+    }
+}
+
+#[test]
+fn first_verdict_is_kept() {
+    let mut m = Machine::new(&plain(&serial_code("FailedPassed")), None).unwrap();
+    m.run(3, false);
+    assert_eq!(m.verdict(), Some(Verdict::SerialFail));
+}
+
+#[test]
+fn signature_verdicts() {
+    let pass = plain(&signature_code(3, 5, 8, 13, 21, 34));
+    let fail = plain(&signature_code(0x42, 0x42, 0x42, 0x42, 0x42, 0x42));
+    let mixed = plain(&signature_code(3, 5, 8, 13, 21, 35));
+    for (image, want) in [
+        (pass, Some(Verdict::SignaturePass)),
+        (fail, Some(Verdict::SignatureFail)),
+        (mixed, None),
+    ] {
+        let mut m = Machine::new(&image, None).unwrap();
+        m.run(1, false);
+        assert_eq!(m.verdict(), want);
+    }
+}
+
+#[test]
+fn stop_on_verdict_ends_early() {
+    let image = plain(&signature_code(3, 5, 8, 13, 21, 34));
+    let mut early = Machine::new(&image, None).unwrap();
+    early.run(100, true);
+    assert!(early.cycles() < 17_556);
+    let mut full = Machine::new(&image, None).unwrap();
+    full.run(2, false);
+    assert!(full.cycles() >= 2 * 17_556);
+}
