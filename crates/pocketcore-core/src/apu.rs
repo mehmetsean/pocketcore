@@ -313,3 +313,6 @@ impl Apu {
         (side(4, (nr50 >> 4) & 7), side(0, nr50 & 7))
     }
 }
+
+#[cfg(test)]
+mod tests;
