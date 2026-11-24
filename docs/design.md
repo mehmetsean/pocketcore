@@ -44,5 +44,21 @@ Tests: `tests/interrupts.rs` (EI delay, RETI, priority, vectors, HALT, HALT bug,
 
 Complexity: step, dispatch and timer tick are O(1).
 
+## PR 5 (PPU timing)
+Problem: interrupts and later rendering need exact line and mode timing, driven by the bus.
+
+Design (ADR 4):
+- `Ppu` keeps a dot counter and LY. The mode comes from the dot and LY, so there is no separate state to keep in sync. Registers LCDC, STAT, SCY, SCX, LY, LYC, BGP, OBP0, OBP1, WY and WX are stored; LY is read-only and STAT bits 0 to 2 are read-only. STAT bit 7 reads 1.
+- `tick_dot` moves one dot and returns IF bits (bit 0 VBlank, bit 1 STAT). `tick` runs 4 dots for one M-cycle. `SysBus` calls it after each access and maps FF40 to FF45 and FF47 to FF4B. FF46 (DMA) and FF4D and up stay plain memory.
+- The STAT line is recomputed after each dot and after each register write, and fires only on a rising edge.
+- `frames()` counts finished frames (one per VBlank) for later use.
+- The PPU starts with the LCD off; no post-boot register state is set yet.
+
+Options: see ADR 4.
+
+Tests: `tests/ppu.rs` (exact mode boundaries, frame length, VBlank once per frame, LYC and STAT, rising edge, LCD off and on, STAT masks, naive model over 3 frames, seeded random pauses, bus wiring) and unit tests in `src/ppu.rs`. proptest is not in the offline cache, so a seeded pseudo-random loop is used instead.
+
+Complexity: O(1) per dot.
+
 ## Complexity
 Step is O(1) per instruction. Run is O(max steps).
