@@ -210,3 +210,43 @@ fn stop_on_verdict_ends_early() {
     full.run(2, false);
     assert!(full.cycles() >= 2 * 17_556);
 }
+
+fn cgb(code: &[u8]) -> Vec<u8> {
+    let mut r = plain(code);
+    r[0x143] = 0x80;
+    r[0x14D] = r[0x14D].wrapping_sub(0x80);
+    r
+}
+
+fn paint(lo: u8, hi: u8) -> Vec<u8> {
+    let code = [
+        0x3E, 0x80, 0xE0, 0x68, 0x3E, lo, 0xE0, 0x69, 0x3E, hi, 0xE0, 0x69, 0x18, 0xFE,
+    ];
+    cgb(&code)
+}
+
+#[test]
+fn dmg_hash_stays_the_shade_buffer_hash() {
+    let r = run_rom(&plain(&SPIN), 3, None).unwrap();
+    assert_eq!(r.hash, 0xeca4_7f65_4990_2b25);
+    assert_eq!(r.hash, fnv1a(&vec![0u8; 160 * 144]));
+}
+
+#[test]
+fn cgb_hash_covers_the_rgb_buffer() {
+    let r = run_rom(&cgb(&SPIN), 3, None).unwrap();
+    assert_eq!(r.hash, fnv1a(&vec![0u8; 160 * 144 * 3]));
+    assert_ne!(r.hash, blank_hash());
+}
+
+#[test]
+fn two_different_cgb_images_give_different_hashes() {
+    let red = run_rom(&paint(0x1F, 0x00), 3, None).unwrap();
+    let green = run_rom(&paint(0xE0, 0x03), 3, None).unwrap();
+    let mut red_image = Vec::new();
+    for _ in 0..160 * 144 {
+        red_image.extend_from_slice(&[255, 0, 0]);
+    }
+    assert_eq!(red.hash, fnv1a(&red_image));
+    assert_ne!(red.hash, green.hash);
+}

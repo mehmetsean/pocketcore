@@ -4,6 +4,7 @@
 mod apu;
 mod bus;
 mod cartridge;
+mod cgb;
 mod cpu;
 mod ppu;
 mod regs;
@@ -14,6 +15,7 @@ mod timer;
 pub use apu::{Apu, RateError, CPU_HZ, MAX_FRAMES, MAX_RATE, MAX_SAMPLE, MIN_RATE};
 pub use bus::{Bus, RamBus};
 pub use cartridge::{CartError, Cartridge, Header, Mapper};
+pub use cgb::{rgb888, Cgb, ColorRam};
 pub use cpu::Cpu;
 pub use ppu::{
     Ppu, DOTS_PER_FRAME, DOTS_PER_LINE, HEIGHT, IRQ_STAT, IRQ_VBLANK, LINES, VBLANK_LINE, WIDTH,

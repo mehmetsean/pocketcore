@@ -305,7 +305,9 @@ impl Cpu {
             0x00 => {}
             0x10 => {
                 self.fetch(bus);
-                self.halted = true;
+                if !bus.speed_switch() {
+                    self.halted = true;
+                }
             }
             0x76 => {
                 if !self.ime && pending != 0 {

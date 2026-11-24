@@ -85,6 +85,8 @@ pub struct Header {
     pub rom_size: usize,
     /// RAM bytes.
     pub ram_size: usize,
+    /// CGB flag.
+    pub cgb: bool,
 }
 
 /// Cartridge state.
@@ -181,6 +183,7 @@ impl Cartridge {
                 kind,
                 rom_size: rom_len,
                 ram_size: ram_len,
+                cgb: matches!(rom[0x143], 0x80 | 0xC0),
             },
             mapper,
             battery,
@@ -428,6 +431,26 @@ mod tests {
         rom[0x14D] = 0xE7 - 0x41;
         let c = Cartridge::parse(&rom).unwrap();
         assert_eq!(c.header().title, "A");
+    }
+
+    #[test]
+    fn cgb_flag_is_set_only_for_0x80_and_0xc0() {
+        for (byte, want) in [
+            (0x00u8, false),
+            (0x80, true),
+            (0xC0, true),
+            (0x40, false),
+            (0x81, false),
+        ] {
+            let mut rom = build(0x00, 0, 0);
+            rom[0x143] = byte;
+            fix(&mut rom);
+            assert_eq!(
+                Cartridge::parse(&rom).unwrap().header().cgb,
+                want,
+                "byte {byte:#x}"
+            );
+        }
     }
 
     #[test]

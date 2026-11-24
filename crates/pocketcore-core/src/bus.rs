@@ -12,6 +12,10 @@ pub trait Bus {
     }
     /// Clear flag.
     fn clear_if(&mut self, _bit: u8) {}
+    /// Speed switch.
+    fn speed_switch(&mut self) -> bool {
+        false
+    }
 }
 
 /// Flat memory.

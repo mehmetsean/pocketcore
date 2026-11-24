@@ -49,6 +49,11 @@ impl Timer {
         (self.counter >> 12) & 1 == 1
     }
 
+    /// Sequencer bit.
+    pub fn div_bit_fast(&self) -> bool {
+        (self.counter >> 13) & 1 == 1
+    }
+
     /// Read registers.
     pub fn read(&self, addr: u16) -> u8 {
         match addr {

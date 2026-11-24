@@ -84,5 +84,20 @@ Open items:
 - Sprite fetch penalties on mode 3 length are not modeled.
 - The 10 per line limit and priority are not yet checked against a public test ROM.
 
+## CGB part 1
+Problem: run cartridges that set the CGB flag with double speed, banked memory, color palettes and BG attributes, and keep DMG output unchanged.
+
+Design (ADR 16):
+- `Cgb` in `cgb.rs` holds the speed flags, VBK, SVBK, VRAM bank 1, WRAM banks 2 to 7 and two `ColorRam` palettes. `SysBus` owns it and routes FF4D, FF4F, FF68 to FF6B and FF70 to it only when the header flag is set. In DMG mode those addresses stay plain memory.
+- Bank 0 of VRAM and WRAM banks 0 and 1 stay in the flat `mem`, so DMG paths and OAM DMA read the same bytes as before.
+- `Bus::speed_switch` is called by STOP. At double speed `SysBus::tick` still ticks DMA and the timer every M-cycle but ticks the PPU and APU every second one. The APU frame sequencer reads timer bit 13 instead of bit 12.
+- `Ppu::render_line_cgb` draws into `framebuffer_rgb` (3 bytes per pixel). `framebuffer` is not written in CGB mode.
+
+Tests: `cgb/tests.rs` (palette index and auto-increment with a property test, bank mapping with a model-based property test, RGB conversion values), `ppu/cgb_tests.rs` (attributes, flips, bank bit, priority, OBJ palette, a property test on row isolation and palette colors, an exact test of all 32 channel values, signed tile addressing, sprite X flip, window, sprite clipping and sprite limit cases) and `sysbus.rs` (STOP in both modes, frame length at both speeds, a mid-run speed switch, banks, DMA, sample count, sequencer rate).
+
+Complexity: O(1) per register access, O(160) per line.
+
+The CLI hash covers the RGB buffer when the header selects CGB mode and the shade buffer otherwise. Open items: HDMA, the other CGB sprite rules, post-boot values and the speed switch pause.
+
 ## Complexity
 Step is O(1) per instruction. Run is O(max steps).
