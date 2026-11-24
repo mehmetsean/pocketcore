@@ -6,6 +6,7 @@ mod bus;
 mod cartridge;
 mod cgb;
 mod cpu;
+mod hdma;
 mod ppu;
 mod regs;
 mod rtc;

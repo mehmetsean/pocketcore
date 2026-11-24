@@ -270,6 +270,41 @@ fn lower_oam_index_wins_where_sprites_overlap() {
     assert_eq!(px(&p, 8, 0), RED);
 }
 
+#[test]
+fn a_hidden_lower_index_sprite_still_blocks_a_higher_index_one() {
+    let mut v0 = mem();
+    v0[0x10] = 0xFF;
+    v0[0x20] = 0xFF;
+    v0[0x1800] = 1;
+    let mut bg = ColorRam::new();
+    pal(&mut bg, 0, 1, 0x001F);
+    let mut obj = ColorRam::new();
+    pal(&mut obj, 0, 1, 0x03E0);
+    let mut oam = no_oam();
+    oam[0..4].copy_from_slice(&[16, 8, 2, 0x80]);
+    oam[4..8].copy_from_slice(&[16, 8, 2, 0x00]);
+    let mut p = ppu(0x93);
+    draw(&mut p, &v0, &mem(), &oam, &bg, &obj);
+    assert_eq!(px(&p, 0, 0), RED);
+}
+
+#[test]
+fn tall_sprite_bank_bit_applies_to_both_halves() {
+    let mut v1 = mem();
+    v1[0x20] = 0xFF;
+    v1[0x30] = 0xFF;
+    let mut obj = ColorRam::new();
+    pal(&mut obj, 0, 1, 0x7C00);
+    let mut oam = no_oam();
+    oam[0..4].copy_from_slice(&[16, 8, 3, 0x08]);
+    let mut p = ppu(0x96);
+    draw(&mut p, &mem(), &v1, &oam, &ColorRam::new(), &obj);
+    assert_eq!(px(&p, 0, 0), BLUE);
+    p.ly = 8;
+    draw(&mut p, &mem(), &v1, &oam, &ColorRam::new(), &obj);
+    assert_eq!(px(&p, 0, 8), BLUE);
+}
+
 fn sprite_row(x: u8) -> [u8; 3] {
     let mut v0 = mem();
     v0[0x20] = 0xFF;

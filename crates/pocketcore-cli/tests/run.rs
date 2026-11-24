@@ -250,3 +250,45 @@ fn two_different_cgb_images_give_different_hashes() {
     assert_eq!(red.hash, fnv1a(&red_image));
     assert_ne!(red.hash, green.hash);
 }
+
+fn store(code: &mut Vec<u8>, addr: u16, v: u8) {
+    code.extend_from_slice(&[0x3E, v, 0xEA, addr as u8, (addr >> 8) as u8]);
+}
+
+fn cgb_sprite_rom() -> Vec<u8> {
+    let mut c = Vec::new();
+    store(&mut c, 0xFF6A, 0x8A);
+    store(&mut c, 0xFF6B, 0x1F);
+    store(&mut c, 0xFF6B, 0x00);
+    store(&mut c, 0xFF6A, 0x94);
+    store(&mut c, 0xFF6B, 0xE0);
+    store(&mut c, 0xFF6B, 0x03);
+    store(&mut c, 0x8010, 0xFF);
+    store(&mut c, 0xFF4F, 1);
+    store(&mut c, 0x8021, 0xFF);
+    store(&mut c, 0xFF4F, 0);
+    for (i, b) in [16, 12, 1, 0x01, 16, 8, 2, 0x0A].iter().enumerate() {
+        store(&mut c, 0xFE00 + i as u16, *b);
+    }
+    store(&mut c, 0xFF40, 0x93);
+    c.extend_from_slice(&SPIN);
+    let mut r = plain(&c);
+    r[0x143] = 0x80;
+    r[0x14D] = r[0x14D].wrapping_sub(0x80);
+    r
+}
+
+#[test]
+fn cgb_sprite_scene_hash_matches_a_hand_built_picture() {
+    let mut rgb = vec![0u8; 160 * 144 * 3];
+    for x in 0..4 {
+        rgb[x * 3 + 1] = 255;
+    }
+    for x in 4..12 {
+        rgb[x * 3] = 255;
+    }
+    let r = run_rom(&cgb_sprite_rom(), 3, None).unwrap();
+    assert_eq!(r.hash, fnv1a(&rgb));
+    assert_eq!(r.hash, 0x8c27_979c_453f_e4a1);
+    assert_ne!(r.hash, fnv1a(&vec![0u8; 160 * 144 * 3]));
+}

@@ -2,6 +2,7 @@ use crate::apu::Apu;
 use crate::bus::Bus;
 use crate::cartridge::Cartridge;
 use crate::cgb::Cgb;
+use crate::hdma::Hdma;
 use crate::ppu::Ppu;
 use crate::timer::Timer;
 
@@ -17,6 +18,7 @@ pub struct SysBus {
     pub apu: Apu,
     /// CGB state.
     pub cgb: Cgb,
+    hdma: Hdma,
     /// Cartridge.
     pub cart: Option<Cartridge>,
     /// Interrupt flags.
@@ -40,6 +42,7 @@ impl SysBus {
             ppu: Ppu::new(),
             apu: Apu::new(),
             cgb: Cgb::new(false),
+            hdma: Hdma::new(),
             cart: None,
             iflag: 0,
             ie: 0,
@@ -115,9 +118,36 @@ impl SysBus {
                 let c = &self.cgb;
                 self.ppu
                     .render_line_cgb(vram, c.vram1(), oam, &c.bg, &c.obj);
+                if self.hdma.waiting() {
+                    self.hdma_block();
+                }
             } else {
                 self.ppu.render_line(vram, oam);
             }
+        }
+    }
+
+    fn hdma_block(&mut self) -> bool {
+        let Some((src, dst)) = self.hdma.take_block() else {
+            return false;
+        };
+        for i in 0..16 {
+            let b = self.peek(src.wrapping_add(i));
+            if !self.cgb.write_mem(dst + i, b) {
+                self.mem[(dst + i) as usize] = b;
+            }
+        }
+        true
+    }
+
+    fn hdma_general(&mut self) {
+        let mut blocks = 0;
+        while self.hdma_block() {
+            blocks += 1;
+        }
+        let per = if self.cgb.double { 16 } else { 8 };
+        for _ in 0..blocks * per {
+            self.tick();
         }
     }
 
@@ -144,6 +174,7 @@ impl Bus for SysBus {
             0xFF4D | 0xFF4F | 0xFF68..=0xFF6B | 0xFF70 if self.cgb.enabled => {
                 self.cgb.read_io(addr).unwrap_or(0xFF)
             }
+            0xFF51..=0xFF55 if self.cgb.enabled => self.hdma.read(addr),
             0xFF04..=0xFF07 => self.timer.read(addr),
             0xFF10..=0xFF3F => self.apu.read(addr),
             0xFF40..=0xFF45 | 0xFF47..=0xFF4B => self.ppu.read(addr),
@@ -168,6 +199,11 @@ impl Bus for SysBus {
             _ if self.blocked(addr) => {}
             0xFF4D | 0xFF4F | 0xFF68..=0xFF6B | 0xFF70 if self.cgb.enabled => {
                 self.cgb.write_io(addr, value);
+            }
+            0xFF51..=0xFF55 if self.cgb.enabled => {
+                if self.hdma.write(addr, value) {
+                    self.hdma_general();
+                }
             }
             0xFF04..=0xFF07 => {
                 self.timer.write(addr, value);

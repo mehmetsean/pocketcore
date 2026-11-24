@@ -7,4 +7,5 @@
 - Interrupts (IME, DI, EI delay, RETI, dispatch, IE and IF), HALT with the HALT bug, STOP as a halt, timers with the falling-edge model, bus-driven ticking in `SysBus`, more DAA vectors.
 - MBC3 with a clock that the frontend feeds with the time, MBC5, clock bytes saved with battery RAM, a cargo-fuzz target for cartridge parse.
 - CGB mode flag, KEY1 speed switch with double speed for CPU and timer, VRAM and WRAM banks, BG and OBJ color palettes, BG map attributes (ADR 16).
+- HDMA (general and HBlank), CGB sprite order and priority tests, a CGB sprite mini-ROM hash (ADR 17).
 - Headless CLI (run, suite), benchmark with a naive baseline, size and frame caps, atomic save writes, `--skip-missing`.
