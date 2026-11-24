@@ -30,7 +30,7 @@ No boot ROM, no Nintendo logo data, no commercial ROMs anywhere (repo, CI, demo,
 - PPU: (a) scanline renderer; (b) dot-stepped state machine with a pixel FIFO. Start with (a) timed by dots, and move to (b) only if cgb-acid2 or Mooneye PPU tests need it. ADR records the result.
 - Opcode dispatch: match on opcode with small inlined helpers, versus table of function pointers, versus generated code. Chosen for now: match. A later PR measures it against a function table, and the result goes in a new ADR.
 - Errors: typed `Result` for cartridge parsing and save loading; the CPU never panics on any byte input (property test).
-- API: `GameBoy::new(rom: &[u8]) -> Result<GameBoy, CartError>`, `step_frame()`, `framebuffer()`, `drain_audio()`, `set_buttons()`, `save_ram()`, `snapshot()` and `restore()`. Public items are documented and `#![deny(missing_docs)]`.
+- API: `GameBoy::new(rom: &[u8]) -> Result<GameBoy, CartError>`, `step_frame()`, `framebuffer()`, `apu.drain_samples()` on `SysBus`, `set_buttons()`, `save_ram()`, `snapshot()` and `restore()`. Public items are documented and `#![deny(missing_docs)]`.
 
 ## Complexity
 Per M-cycle cost is O(1) for CPU, bus, timers and DMA, O(1) amortized for PPU dot work, O(1) per audio sample. A frame is 70,224 dots (17,556 M-cycles). Rewind stores one snapshot per N frames in a ring buffer, memory O(B x S) for B buffered snapshots of size S (size measured by the rewind benchmark, not estimated here). Snapshot and restore are O(S).
@@ -48,7 +48,7 @@ Policy: no ROM, boot ROM or test ROM bytes are committed. No test ROM is bundled
 - Unit tests: header checksum and size validation (reject bad input with typed errors), MBC1 mode switch, MBC3 RTC latch, MBC5 9-bit bank, interrupt priority, HALT bug, OAM DMA bus blocking, STAT blocking quirk, CGB palette auto-increment.
 - Hand-assembled mini ROMs built in test code (a few bytes in a Rust array, not a file) for end-to-end checks such as a loop that writes a tile and expects a framebuffer hash.
 - Local-only suite runner: `scripts/run_suites.sh /path/to/your/test-roms` runs the Blargg and Mooneye ROMs the user supplies, using the serial output or the Mooneye register signature, and prints a pass table in `docs/results.md` format. The acid2 ROMs need a picture comparison and are planned. A missing folder returns the file exit code; `--skip-missing` skips with exit 0. CI does not run it. Pinned file hashes in `scripts/suites.sha256` are planned to let anyone confirm they have the same ROMs; the file has no hashes yet, and the hash list is planned to contain no ROM data.
-- Regression: golden framebuffer and audio hashes for the mini ROMs; every fixed bug adds a case. A cargo-fuzz target for cartridge parse exists and is run locally. A CPU step target and a short CI run are planned.
+- Regression: golden framebuffer and audio hashes for the mini ROMs are planned; every fixed bug adds a case. A cargo-fuzz target for cartridge parse exists and is run locally. A CPU step target and a short CI run are planned.
 - CI runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` and `cargo bench -p pocketcore-cli --no-run`. `cargo doc` with warnings denied is run locally. `cargo doc` in CI, a wasm build, cargo-deny for licenses and the browser check for the demo are planned.
 
 ## Demo plan

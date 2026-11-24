@@ -1,6 +1,7 @@
 #![deny(missing_docs)]
 //! Headless core. No I/O, no threads, no global state.
 
+mod apu;
 mod bus;
 mod cartridge;
 mod cpu;
@@ -10,6 +11,7 @@ mod rtc;
 mod sysbus;
 mod timer;
 
+pub use apu::{Apu, RateError, CPU_HZ, MAX_FRAMES, MAX_RATE, MAX_SAMPLE, MIN_RATE};
 pub use bus::{Bus, RamBus};
 pub use cartridge::{CartError, Cartridge, Header, Mapper};
 pub use cpu::Cpu;

@@ -1,3 +1,4 @@
+use crate::apu::Apu;
 use crate::bus::Bus;
 use crate::cartridge::Cartridge;
 use crate::ppu::Ppu;
@@ -11,6 +12,8 @@ pub struct SysBus {
     pub timer: Timer,
     /// PPU.
     pub ppu: Ppu,
+    /// APU.
+    pub apu: Apu,
     /// Cartridge.
     pub cart: Option<Cartridge>,
     /// Interrupt flags.
@@ -31,6 +34,7 @@ impl SysBus {
             mem: vec![0; 0x10000],
             timer: Timer::new(),
             ppu: Ppu::new(),
+            apu: Apu::new(),
             cart: None,
             iflag: 0,
             ie: 0,
@@ -86,6 +90,7 @@ impl SysBus {
         if self.timer.tick() {
             self.iflag |= 0x04;
         }
+        self.apu.tick(self.timer.div_bit());
         self.iflag |= self.ppu.tick();
         if self.ppu.take_line_due() {
             self.ppu
@@ -106,6 +111,7 @@ impl Bus for SysBus {
             0xFF46 => self.dma_reg,
             _ if self.blocked(addr) => 0xFF,
             0xFF04..=0xFF07 => self.timer.read(addr),
+            0xFF10..=0xFF3F => self.apu.read(addr),
             0xFF40..=0xFF45 | 0xFF47..=0xFF4B => self.ppu.read(addr),
             0xFF0F => self.iflag | 0xE0,
             0xFFFF => self.ie,
@@ -126,7 +132,11 @@ impl Bus for SysBus {
                 self.dma_run = true;
             }
             _ if self.blocked(addr) => {}
-            0xFF04..=0xFF07 => self.timer.write(addr, value),
+            0xFF04..=0xFF07 => {
+                self.timer.write(addr, value);
+                self.apu.watch_div(self.timer.div_bit());
+            }
+            0xFF10..=0xFF3F => self.apu.write(addr, value),
             0xFF40..=0xFF45 | 0xFF47..=0xFF4B => {
                 self.iflag |= self.ppu.write(addr, value);
             }
@@ -359,5 +369,157 @@ mod tests {
         b.write(0xA000, 0x34);
         assert_eq!(b.read(0x0000), 0x12);
         assert_eq!(b.read(0xA000), 0x34);
+    }
+
+    fn setup_length(b: &mut SysBus) {
+        b.write(0xFF26, 0x80);
+        b.write(0xFF17, 0xF0);
+        b.write(0xFF16, 0x3F);
+        b.write(0xFF19, 0xC0);
+    }
+
+    #[test]
+    fn apu_registers_are_reachable_on_the_bus() {
+        let mut b = SysBus::new();
+        assert_eq!(b.read(0xFF26), 0x70);
+        b.write(0xFF26, 0x80);
+        b.write(0xFF24, 0x77);
+        b.write(0xFF30, 0xA5);
+        b.write(0xFF3F, 0x5A);
+        assert_eq!(b.read(0xFF24), 0x77);
+        assert_eq!(b.read(0xFF30), 0xA5);
+        assert_eq!(b.read(0xFF3F), 0x5A);
+        assert_eq!(b.read(0xFF2F), 0xFF);
+        assert_eq!(b.mem[0xFF24], 0);
+        assert_eq!(b.mem[0xFF30], 0);
+    }
+
+    #[test]
+    fn dma_blocks_apu_registers() {
+        let mut b = SysBus::new();
+        b.write(0xFF26, 0x80);
+        b.write(0xFF46, 0xC0);
+        b.idle();
+        assert_eq!(b.read(0xFF26), 0xFF);
+        b.write(0xFF24, 0x77);
+        for _ in 0..170 {
+            b.idle();
+        }
+        assert_eq!(b.read(0xFF24), 0x00);
+    }
+
+    #[test]
+    fn frame_sequencer_steps_when_div_bit_4_falls() {
+        let mut b = SysBus::new();
+        setup_length(&mut b);
+        assert_eq!(b.read(0xFF26) & 2, 2);
+        while b.timer.read(0xFF04) != 0x20 {
+            b.idle();
+        }
+        assert_eq!(b.read(0xFF26) & 2, 0);
+    }
+
+    #[test]
+    fn one_cycle_before_the_falling_edge_the_channel_is_still_on() {
+        let mut b = SysBus::new();
+        setup_length(&mut b);
+        while b.timer.read(0xFF04) != 0x1F {
+            b.idle();
+        }
+        for _ in 0..63 {
+            b.idle();
+        }
+        assert_eq!(b.read(0xFF26) & 2, 2);
+    }
+
+    #[test]
+    fn writing_div_while_bit_4_is_high_steps_the_sequencer() {
+        let mut b = SysBus::new();
+        setup_length(&mut b);
+        while b.timer.read(0xFF04) != 0x10 {
+            b.idle();
+        }
+        assert_eq!(b.read(0xFF26) & 2, 2);
+        b.write(0xFF04, 0);
+        assert_eq!(b.read(0xFF26) & 2, 0);
+    }
+
+    #[test]
+    fn writing_div_while_bit_4_is_low_does_not_step() {
+        let mut b = SysBus::new();
+        setup_length(&mut b);
+        for _ in 0..100 {
+            b.idle();
+        }
+        b.write(0xFF04, 0);
+        assert_eq!(b.read(0xFF26) & 2, 2);
+    }
+
+    #[test]
+    fn div_write_with_bit_4_high_steps_once_then_waits_a_full_period() {
+        let mut b = SysBus::new();
+        b.write(0xFF26, 0x80);
+        b.write(0xFF17, 0xF0);
+        b.write(0xFF16, 0x3E);
+        b.write(0xFF19, 0xC0);
+        while b.timer.read(0xFF04) != 0x10 {
+            b.idle();
+        }
+        b.write(0xFF04, 0);
+        assert_eq!(b.apu.read(0xFF26) & 2, 2);
+        for _ in 0..4094 {
+            b.idle();
+        }
+        assert_eq!(b.apu.read(0xFF26) & 2, 2);
+        b.idle();
+        assert_eq!(b.apu.read(0xFF26) & 2, 0);
+    }
+
+    #[test]
+    fn div_write_while_the_apu_is_off_does_not_step() {
+        let mut b = SysBus::new();
+        while b.timer.read(0xFF04) != 0x10 {
+            b.idle();
+        }
+        b.write(0xFF04, 0);
+        setup_length(&mut b);
+        while b.timer.read(0xFF04) != 0x1F {
+            b.idle();
+        }
+        for _ in 0..63 {
+            b.idle();
+        }
+        assert_eq!(b.apu.read(0xFF26) & 2, 2);
+        b.idle();
+        assert_eq!(b.apu.read(0xFF26) & 2, 0);
+    }
+
+    #[test]
+    fn power_on_while_bit_4_is_high_steps_at_the_next_fall() {
+        let mut b = SysBus::new();
+        while b.timer.read(0xFF04) != 0x10 {
+            b.idle();
+        }
+        setup_length(&mut b);
+        assert_eq!(b.apu.read(0xFF26) & 2, 2);
+        while b.timer.read(0xFF04) != 0x1F {
+            b.idle();
+        }
+        for _ in 0..63 {
+            b.idle();
+        }
+        assert_eq!(b.apu.read(0xFF26) & 2, 2);
+        b.idle();
+        assert_eq!(b.apu.read(0xFF26) & 2, 0);
+    }
+
+    #[test]
+    fn samples_come_out_at_the_set_rate_from_bus_cycles() {
+        let mut b = SysBus::new();
+        b.apu.set_sample_rate(8000).unwrap();
+        for _ in 0..crate::apu::CPU_HZ / 4 / 8 {
+            b.idle();
+        }
+        assert_eq!(b.apu.drain_samples().len(), 2 * 1000);
     }
 }

@@ -44,6 +44,11 @@ impl Timer {
         irq
     }
 
+    /// Sequencer input.
+    pub fn div_bit(&self) -> bool {
+        (self.counter >> 12) & 1 == 1
+    }
+
     /// Read registers.
     pub fn read(&self, addr: u16) -> u8 {
         match addr {
@@ -79,5 +84,39 @@ impl Timer {
                 self.edge(old);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with(counter: u16) -> Timer {
+        Timer {
+            counter,
+            ..Timer::new()
+        }
+    }
+
+    #[test]
+    fn div_bit_is_bit_12_of_the_counter() {
+        assert!(!with(0x0000).div_bit());
+        assert!(!with(0x0FFF).div_bit());
+        assert!(with(0x1000).div_bit());
+        assert!(with(0x1FFF).div_bit());
+        assert!(!with(0x2000).div_bit());
+        assert!(!with(0xEFFF).div_bit());
+        assert!(with(0xF000).div_bit());
+    }
+
+    #[test]
+    fn div_bit_follows_ticks() {
+        let mut t = Timer::new();
+        for _ in 0..1023 {
+            t.tick();
+        }
+        assert!(!t.div_bit());
+        t.tick();
+        assert!(t.div_bit());
     }
 }
