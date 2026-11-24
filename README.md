@@ -3,7 +3,7 @@
 A from-scratch emulator core for the 1989 DMG handheld and its CGB successor, written in Rust. Status: scaffold (v0.0.1). The CPU, interrupts and timers exist; there is no PPU, cartridge or audio yet.
 
 ## Why
-Public test ROMs give a pass or fail that anyone can run. That makes an emulator a good way to show timing, memory map and test discipline. Free emulators already serve players, so this project aims to be readable, typed, tested without ROMs in the repo, and measured. Plan: `docs/spec.md`.
+Public test ROMs give a pass or fail that anyone can run. That makes an emulator a good way to show timing, memory map and test discipline. Other free emulators already exist for players, so this project aims to be readable, typed, tested without ROMs in the repo, and measured. Plan: `docs/spec.md`.
 
 ## Check it
 ```
@@ -20,7 +20,7 @@ cargo run -p pocketcore-cli
 - The 11 unused opcodes lock the CPU (`Cpu::locked`) without an error.
 - The timer models the falling edge, the one cycle TIMA reload delay and a TIMA write that cancels the reload, and the reload cycle that ignores TIMA writes. Other edge cases are not modeled.
 - `SysBus` is flat memory plus timer, IE and IF. There is no PPU, cartridge, DMA or joypad yet.
-- It will not pass every public timing test, and it has not been compared with the best free emulators for accuracy yet. Results will be listed per test in `docs/results.md` once they exist.
+- It will not pass every public timing test, and it has not been compared with other free emulators for accuracy yet. Results will be listed per test in `docs/results.md` once they exist.
 - HALT wake adds no extra cycle. IF is cleared before the push. STOP wakes on any enabled interrupt whatever IME is.
 - Not published to crates.io.
 

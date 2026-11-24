@@ -171,7 +171,7 @@ fn daa() -> Vec<Vector> {
             },
         ),
         vector(
-            "daa table 9F with half carry",
+            "daa case 9F with half carry",
             &[0x27],
             1,
             |r| {
@@ -184,7 +184,7 @@ fn daa() -> Vec<Vector> {
             },
         ),
         vector(
-            "daa table A0",
+            "daa case A0",
             &[0x27],
             1,
             |r| r.a = 0xA0,
@@ -193,9 +193,9 @@ fn daa() -> Vec<Vector> {
                 r.f = FLAG_Z | FLAG_C;
             },
         ),
-        vector("daa table 7A", &[0x27], 1, |r| r.a = 0x7A, |r| r.a = 0x80),
+        vector("daa case 7A", &[0x27], 1, |r| r.a = 0x7A, |r| r.a = 0x80),
         vector(
-            "daa table FA",
+            "daa case FA",
             &[0x27],
             1,
             |r| r.a = 0xFA,
@@ -205,7 +205,7 @@ fn daa() -> Vec<Vector> {
             },
         ),
         vector(
-            "daa table sub 00 with both",
+            "daa case sub 00 with both",
             &[0x27],
             1,
             |r| {

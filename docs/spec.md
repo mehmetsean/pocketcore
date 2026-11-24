@@ -3,7 +3,7 @@
 Crate name: pocketcore. Fallback name: dotmatrixcore. A name is free when `cargo search <name>` lists no crate with that exact name. Record the run date and result in the PR description, not here.
 
 ## Problem
-A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a bounded way to practice low-level work: timing, memory maps, graphics and tests against a public standard, because public test ROMs give a pass or fail anyone can run. Free emulators (SameBoy, mGBA, Gambatte, Delta) already serve players, so pocketcore does not compete on features. It aims to be readable, typed, tested without ROMs in the repo, and measured. Planned check (PR 14): open `docs/results.md` and rerun `scripts/run_suites.sh` against your own copy of the test ROMs.
+A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a bounded way to practice low-level work: timing, memory maps, graphics and tests against a public standard, because public test ROMs give a pass or fail anyone can run. Other free emulators already exist for players, so pocketcore does not compete on features. It aims to be readable, typed, tested without ROMs in the repo, and measured. Planned check (PR 14): open `docs/results.md` and rerun `scripts/run_suites.sh` against your own copy of the test ROMs.
 
 ## Users
 - Reader: an engineer who reads the README first, then one module in depth.
@@ -11,7 +11,7 @@ A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a boun
 - Commercial use needs a paid license, see LICENSE.
 
 ## Stack choice
-Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was not chosen: macOS CI runners are slower and cost more minutes than Linux runners. A 1-day spike in PR 0 ran a hand-written program headless to confirm the plan; PR 1 replaced it with the real CPU base.
+Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was not chosen: macOS CI runners cost more minutes than Linux runners. A small spike in PR 0 ran a hand-written program headless to confirm the plan; PR 1 replaced it with the real CPU base.
 
 ## MVP scope (in this order)
 1. Headless core crate `pocketcore-core`: SM83 CPU (all 245 base and 256 CB opcodes, interrupts, HALT, the HALT bug, EI delay), memory bus with OAM DMA, timers (DIV, TIMA, falling-edge behavior), joypad, serial stub, post-boot register state set directly (no boot ROM, no logo bitmap).
@@ -28,7 +28,7 @@ No boot ROM, no Nintendo logo data, no commercial ROMs anywhere (repo, CI, demo,
 ## Design options and choice
 - Timing model: (a) step CPU, then catch up other units by the cycles used; (b) tick every component each M-cycle from the bus on each memory access. Chosen (b): the bus advances timers, PPU and DMA at each access, which is what mem_timing and the Mooneye tests need. Cost is speed, measured in the benchmark.
 - PPU: (a) scanline renderer; (b) dot-stepped state machine with a pixel FIFO. Start with (a) timed by dots, and move to (b) only if cgb-acid2 or Mooneye PPU tests need it. ADR records the result.
-- Opcode dispatch: match on opcode with small inlined helpers, versus table of function pointers, versus generated code. Chosen: match, measured against the table in the benchmark.
+- Opcode dispatch: match on opcode with small inlined helpers, versus table of function pointers, versus generated code. Chosen for now: match. A later PR measures it against a function table, and the result goes in a new ADR.
 - Errors: typed `Result` for cartridge parsing and save loading; the CPU never panics on any byte input (property test).
 - API: `GameBoy::new(rom: &[u8]) -> Result<GameBoy, CartError>`, `step_frame()`, `framebuffer()`, `drain_audio()`, `set_buttons()`, `save_ram()`, `snapshot()` and `restore()`. Public items are documented and `#![deny(missing_docs)]`.
 
@@ -90,4 +90,4 @@ All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of prompts/LICE
 README and demo footer: "Not affiliated with or endorsed by Nintendo. Trademarks belong to their owners. No ROMs, boot ROMs or firmware are included or downloaded; use only software you own or that is freely licensed. Provided as is, no warranty." Technical docs say "DMG and CGB hardware". No console names, logos, logo bitmaps or boot code in the name, icon, art or store text. Test ROM licenses recorded in THIRD_PARTY_NOTICES.md; unverified ones stay external.
 
 ## Honest limits
-Will not pass every Mooneye test; the results table shows each pass and fail with the reason. Not as accurate as SameBoy or Gambatte. Audio accuracy is approximate in v0.1. Speed numbers come from one machine.
+Will not pass every Mooneye test; the results table shows each pass and fail with the reason. It has not been compared with other emulators for accuracy. Audio accuracy is approximate in v0.1. Speed numbers come from one machine.
