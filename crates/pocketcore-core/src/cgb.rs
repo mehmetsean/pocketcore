@@ -98,7 +98,7 @@ impl Cgb {
         }
     }
 
-    /// VRAM bank 1.
+    /// VRAM bank.
     pub fn vram1(&self) -> &[u8] {
         &self.vram1
     }
