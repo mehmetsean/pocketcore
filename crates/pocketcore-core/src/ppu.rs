@@ -412,7 +412,11 @@ mod tests {
     #[test]
     fn window_enable_position_and_line_counter() {
         let mut v = vram();
-        set_tile(&mut v, 0x10, &[(0xFF, 0x00), (0x00, 0xFF)]);
+        set_tile(
+            &mut v,
+            0x10,
+            &[(0xFF, 0x00), (0x00, 0xFF), (0xFF, 0xFF), (0xFF, 0x00)],
+        );
         v[0x1C00] = 1;
         let mut p = bg_on();
         p.write(0xFF4A, 2);
@@ -433,6 +437,143 @@ mod tests {
         p.ly = 4;
         p.render_line(&v);
         assert_eq!(px(&p, 16, 4), 0);
+    }
+
+    fn row(p: &Ppu, y: usize) -> &[u8] {
+        &p.framebuffer()[y * WIDTH..(y + 1) * WIDTH]
+    }
+
+    #[test]
+    fn window_counter_differs_from_ly_after_skipped_lines() {
+        let mut v = vram();
+        set_tile(
+            &mut v,
+            0x10,
+            &[(0xFF, 0x00), (0x00, 0xFF), (0xFF, 0xFF), (0xFF, 0x00)],
+        );
+        v[0x1C00] = 1;
+        let mut p = bg_on();
+        p.write(0xFF4A, 0);
+        p.write(0xFF4B, 7);
+        let steps: [(u8, u8); 7] = [
+            (0xF1, 7),
+            (0xF1, 7),
+            (0xD1, 7),
+            (0xF1, 7),
+            (0xF1, 167),
+            (0xF1, 7),
+            (0xF1, 7),
+        ];
+        for (y, (lcdc, wx)) in steps.iter().enumerate() {
+            p.write(0xFF40, *lcdc);
+            p.write(0xFF4B, *wx);
+            p.ly = y as u8;
+            p.render_line(&v);
+        }
+        assert_eq!(row(&p, 0)[0], 1);
+        assert_eq!(row(&p, 1)[0], 2);
+        assert_eq!(row(&p, 2)[0], 0);
+        assert_eq!(row(&p, 3)[0], 3);
+        assert_eq!(row(&p, 4)[0], 0);
+        assert_eq!(row(&p, 5)[0], 1);
+        assert_eq!(row(&p, 6)[0], 0);
+    }
+
+    fn wx_line(wx: u8, lo: u8) -> Ppu {
+        let mut v = vram();
+        set_tile(&mut v, 0x10, &[(lo, 0x00)]);
+        set_tile(&mut v, 0x20, &[(0x00, 0xFF)]);
+        for i in 0..32 {
+            v[0x1800 + i] = 2;
+        }
+        v[0x1C00] = 1;
+        let mut p = bg_on();
+        p.write(0xFF40, 0xF1);
+        p.write(0xFF4B, wx);
+        p.render_line(&v);
+        p
+    }
+
+    #[test]
+    fn wx_0_to_6_shifts_the_window_off_the_left_edge() {
+        for wx in 0..7u8 {
+            let p = wx_line(wx, 0x01);
+            for x in 0..WIDTH {
+                let want = if x == wx as usize { 1 } else { 0 };
+                assert_eq!(row(&p, 0)[x], want, "wx {wx} x {x}");
+            }
+        }
+    }
+
+    #[test]
+    fn wx_166_shows_one_column_and_wx_167_hides_the_window() {
+        let p = wx_line(166, 0xFF);
+        assert!(row(&p, 0)[..159].iter().all(|c| *c == 2));
+        assert_eq!(row(&p, 0)[159], 1);
+        let p = wx_line(167, 0xFF);
+        assert!(row(&p, 0).iter().all(|c| *c == 2));
+        assert_eq!(p.win_line, 0);
+    }
+
+    #[test]
+    fn bg_map_select_uses_9c00_when_bit_3_is_set() {
+        let mut v = vram();
+        set_tile(&mut v, 0x10, &[(0xFF, 0x00)]);
+        v[0x1C00] = 1;
+        let mut p = bg_on();
+        p.write(0xFF40, 0x91);
+        p.render_line(&v);
+        assert_eq!(row(&p, 0)[0], 0);
+        p.write(0xFF40, 0x99);
+        p.render_line(&v);
+        assert_eq!(row(&p, 0)[0], 1);
+    }
+
+    mod props {
+        use super::*;
+        use proptest::prelude::*;
+
+        proptest! {
+            #[test]
+            fn render_line_never_panics_and_stays_in_its_row(
+                lcdc in any::<u8>(),
+                scx in any::<u8>(),
+                scy in any::<u8>(),
+                wx in any::<u8>(),
+                wy in any::<u8>(),
+                bgp in any::<u8>(),
+                ly in any::<u8>(),
+                ids in proptest::collection::vec(any::<u8>(), 64),
+                vram_bytes in proptest::collection::vec(any::<u8>(), 0x2000),
+            ) {
+                let mut v = vram_bytes;
+                for (i, id) in ids.iter().enumerate() {
+                    v[0x1800 + i * 16] = *id;
+                    v[0x1C00 + i * 16] = *id;
+                }
+                let mut p = Ppu::new();
+                p.write(0xFF40, lcdc);
+                p.write(0xFF42, scy);
+                p.write(0xFF43, scx);
+                p.write(0xFF47, bgp);
+                p.write(0xFF4A, wy);
+                p.write(0xFF4B, wx);
+                p.ly = ly;
+                let before = p.framebuffer().to_vec();
+                p.render_line(&v);
+                let after = p.framebuffer();
+                prop_assert_eq!(after.len(), WIDTH * HEIGHT);
+                prop_assert!(after.iter().all(|c| *c <= 3));
+                for y in 0..HEIGHT {
+                    if y != ly as usize {
+                        prop_assert_eq!(
+                            &after[y * WIDTH..(y + 1) * WIDTH],
+                            &before[y * WIDTH..(y + 1) * WIDTH]
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

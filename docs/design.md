@@ -58,13 +58,13 @@ Design (ADR 4):
 
 Options: see ADR 4.
 
-Tests: `crates/pocketcore-core/tests/ppu.rs` (mode boundaries at fixed dots, frame length, VBlank once per frame, LYC and STAT, rising edge, LCD off and on, STAT masks, naive model over 3 frames, seeded random pauses, bus wiring) and unit tests in `crates/pocketcore-core/src/ppu.rs`. proptest is not a dependency, so a seeded pseudo-random loop is used instead.
+Tests: `crates/pocketcore-core/tests/ppu.rs` (mode boundaries at fixed dots, frame length, VBlank once per frame, LYC and STAT, rising edge, LCD off and on, STAT masks, naive model over 3 frames, seeded random pauses, bus wiring) and unit tests in `crates/pocketcore-core/src/ppu.rs`. A proptest property in the same unit tests checks that render_line never panics and writes only its own row of the 160x144 buffer. `tests/dma.rs` runs an HRAM routine during DMA.
 
 Complexity: O(1) per dot.
 
 Open items:
 - STAT write bug (DMG) is not implemented.
-- Switch the seeded loop to proptest when it can be vendored.
+- Move the seeded pseudo-random loops in tests/ppu.rs to proptest.
 - LY reads 153 for all of line 153. Hardware is believed to read 0 from about dot 4; not checked yet.
 - STAT bit 5 or LYC=0 enabled before LCD on fires at once. Hardware is believed to differ; this is pinned by a test, not checked on hardware.
 - The first line after LCD on and the mode 2 STAT quirk at line 144 are simplified (see ADR 4).
