@@ -6,7 +6,6 @@ members = ["crates/pocketcore-core", "crates/pocketcore-cli"]
 version = "0.0.1"
 edition = "2021"
 license = "LicenseRef-Proprietary"
-license-file = "LICENSE"
 publish = false
 authors = ["Mehmet Tuzunkan"]
 repository = "https://github.com/mehmetsean/pocketcore"

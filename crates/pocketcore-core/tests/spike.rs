@@ -34,3 +34,10 @@ fn unknown_opcode_halts() {
     assert!(cpu.halted);
     assert_eq!(cpu.a, 0);
 }
+
+#[test]
+fn store_uses_low_byte_first() {
+    let mut cpu = Cpu::new(&[0x3E, 0x07, 0xEA, 0x34, 0xC0, 0x76]);
+    cpu.run(10);
+    assert_eq!(cpu.mem[0xC034], 7);
+}
