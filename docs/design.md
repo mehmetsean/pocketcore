@@ -69,5 +69,20 @@ Open items:
 - STAT bit 5 or LYC=0 enabled before LCD on fires at once. Hardware is believed to differ; this is pinned by a test, not checked on hardware.
 - The first line after LCD on and the mode 2 STAT quirk at line 144 are simplified (see ADR 4).
 
+## PPU sprites
+This covers the sprite half of the PPU part 2 item (item 7) in docs/spec.md. Mini-ROM golden hashes are not done yet.
+
+Problem: draw OBJ on each line for DMG, with the 10 per line limit and the priority rules.
+
+Design (ADR 7): `render_line(vram, oam)` draws the background and window, then up to 10 sprites for the line, sorted by X then OAM index. Details and trade-offs are in the ADR.
+
+Tests: `crates/pocketcore-core/src/ppu/sprite_tests.rs` has hand-made vectors for position, enable bit, transparency, palettes, flips, 8x16, BG priority, priority order, the 10 limit and edge clipping, plus a golden hash of a hand-built frame (FNV-1a over the 23,040 shade bytes, with the hash function itself checked against known values). The proptest in `ppu.rs` now also feeds random OAM and palettes and checks that only the row for LY changes.
+
+Complexity: O(1) per visible line.
+
+Open items:
+- Sprite fetch penalties on mode 3 length are not modeled.
+- The 10 per line limit and priority are not yet checked against a public test ROM.
+
 ## Complexity
 Step is O(1) per instruction. Run is O(max steps).
