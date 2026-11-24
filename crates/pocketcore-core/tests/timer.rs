@@ -157,7 +157,7 @@ fn falling_edge_matches_a_bit_level_model() {
         let mut m = Model::default();
         for _ in 0..4000 {
             let r = lcg(&mut s);
-            if r % 50 == 0 {
+            if r.is_multiple_of(50) {
                 let old = naive_signal(m.counter, m.tac);
                 m.counter = 0;
                 model_edge(&mut m, old);
