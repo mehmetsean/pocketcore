@@ -20,7 +20,7 @@ cargo run -p pocketcore-cli
 - The 11 unused opcodes lock the CPU (`Cpu::locked`) without an error.
 - The timer models the falling edge, the one cycle TIMA reload delay and a TIMA write that cancels the reload, and the reload cycle that ignores TIMA writes. Other edge cases are not modeled.
 - `SysBus` is flat memory plus timer, IE and IF. There is no PPU, cartridge, DMA or joypad yet.
-- It will not pass every public timing test, and it will not match the best free emulators for accuracy. Results will be listed per test in `docs/results.md` once they exist.
+- It will not pass every public timing test, and it has not been compared with the best free emulators for accuracy yet. Results will be listed per test in `docs/results.md` once they exist.
 - HALT wake adds no extra cycle. IF is cleared before the push. STOP wakes on any enabled interrupt whatever IME is.
 - Not published to crates.io.
 
