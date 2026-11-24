@@ -11,7 +11,7 @@ A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a boun
 - Commercial use needs a paid license, see LICENSE.
 
 ## Stack choice
-Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was not chosen: macOS CI runners are slower and cost more minutes than Linux runners. A 1-day spike in PR 0 runs a hand-written program headless to confirm the plan.
+Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was not chosen: macOS CI runners are slower and cost more minutes than Linux runners. A 1-day spike in PR 0 ran a hand-written program headless to confirm the plan; PR 1 replaced it with the real CPU base.
 
 ## MVP scope (in this order)
 1. Headless core crate `pocketcore-core`: SM83 CPU (all 245 base and 256 CB opcodes, interrupts, HALT, the HALT bug, EI delay), memory bus with OAM DMA, timers (DIV, TIMA, falling-edge behavior), joypad, serial stub, post-boot register state set directly (no boot ROM, no logo bitmap).

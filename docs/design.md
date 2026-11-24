@@ -16,7 +16,13 @@ Workspace with two crates:
 - `pocketcore-core`: library, `#![deny(missing_docs)]`.
 - `pocketcore-cli`: thin runner.
 
-PR 0 contains a spike: a `Cpu` with six opcodes (NOP, LD B,n, LD A,n, ADD A,B, LD (nn),A, HALT) on a flat 64 KB memory. A test runs a 9 byte program written in the test file and checks register A and memory at 0xC000. It confirms the plan: bytes in, headless run, checkable result. The spike is replaced by the real CPU in PR 1.
+PR 0 contained a spike: a six opcode `Cpu` on a flat 64 KB memory, with a test that ran a 9 byte program. PR 1 replaced it with the register based CPU described below.
 
 ## Complexity
 Spike step is O(1). Real costs are in the spec.
+
+## PR 1 (CPU base)
+`Bus` trait with `read`, `write` and `idle`, each one M-cycle. `Cpu::step(&mut bus)` returns M-cycles used. `RamBus` is flat memory for tests. Vectors in `tests/vectors.rs` (80 vectors) check registers, memory writes and cycles for chosen opcodes. A sweep test checks all 63 LD r,r opcodes. Control flow, stack, CB and DAA come next.
+
+## Complexity
+Step is O(1) per instruction. Run is O(max steps).
