@@ -44,7 +44,9 @@ Tests: `tests/interrupts.rs` (EI delay, RETI, priority, vectors, HALT, HALT bug,
 
 Complexity: step, dispatch and timer tick are O(1).
 
-## PR 5 (PPU timing)
+## PPU timing
+This covers the timing half of the PPU part 1 item (item 6) in docs/spec.md. Background and window drawing is the other half.
+
 Problem: interrupts and later rendering need exact line and mode timing, driven by the bus.
 
 Design (ADR 4):
@@ -59,6 +61,12 @@ Options: see ADR 4.
 Tests: `tests/ppu.rs` (exact mode boundaries, frame length, VBlank once per frame, LYC and STAT, rising edge, LCD off and on, STAT masks, naive model over 3 frames, seeded random pauses, bus wiring) and unit tests in `src/ppu.rs`. proptest is not a dependency, so a seeded pseudo-random loop is used instead.
 
 Complexity: O(1) per dot.
+
+Open items:
+- STAT write bug (DMG) is not implemented.
+- Switch the seeded loop to proptest when it can be vendored.
+- LY reads 153 for all of line 153; hardware reads 0 from about dot 4.
+- STAT bit 5 or LYC=0 enabled before LCD on fires at once; hardware differs (pinned by a test).
 
 ## Complexity
 Step is O(1) per instruction. Run is O(max steps).

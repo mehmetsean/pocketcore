@@ -3,7 +3,7 @@
 Status: accepted
 
 ## Context
-The PPU must raise VBlank and STAT interrupts and show modes and LY at the right dot. Pixel output comes in a later PR.
+The PPU must raise VBlank and STAT interrupts and show modes and LY at the right dot. Pixel output comes later. This covers the timing half of the PPU part 1 item (item 6) in docs/spec.md; background and window drawing is the other half.
 
 ## Options
 - Scanline renderer: keep a dot counter, derive the mode from it, draw a whole line at once. Simple, O(1) per dot.
@@ -15,4 +15,4 @@ Scanline model timed by dots. A line is 456 dots, a frame is 154 lines (70224 do
 Mode 3 stays fixed. It becomes variable (sprites, scroll, window) only if a timing test needs it. Moving to a FIFO is open under the same condition.
 
 ## Consequences
-Cost is O(1) per dot, and a naive division model in the tests checks the mode and LY over 3 frames. Known gaps: the first line after LCD on, the mode 2 STAT quirk at line 144, and LY=LYC timing at the line edge are simplified. Nothing is drawn yet.
+Cost is O(1) per dot, and a naive division model in the tests checks the mode and LY over 3 frames. Known gaps: the first line after LCD on, the mode 2 STAT quirk at line 144, and LY=LYC timing at the line edge are simplified. LY reads 153 for all of line 153 here, while hardware reads 0 from about dot 4 of line 153. Turning the LCD on with STAT bit 5 or LYC=0 already enabled fires the interrupt at once, which differs from hardware. Nothing is drawn yet.
