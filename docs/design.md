@@ -1,4 +1,4 @@
-# Design (PR 0)
+# Design
 
 ## Problem
 Show low-level skill with a readable, typed, tested emulator core for DMG and CGB hardware, without any ROM in the repo. Full detail is in `docs/spec.md`.
@@ -25,7 +25,7 @@ Spike step is O(1). Real costs are in the spec.
 `Bus` trait with `read`, `write` and `idle`, each one M-cycle. `Cpu::step(&mut bus)` returns M-cycles used. `RamBus` is flat memory for tests. Vectors in `tests/vectors.rs` check registers, memory writes and cycles for chosen opcodes. A sweep covers all LD r,r opcodes. Control flow, stack, CB and DAA come next.
 
 ## PR 2 (control flow, CB, DAA)
-Vectors in `tests/control.rs`, `tests/accum.rs` and `tests/cb.rs` check registers, memory writes and cycles for jumps, calls, stack operations, rotates, DAA and CB opcodes. `tests/common` holds the shared vector harness. Sweeps: all 256 CB opcodes run without halting (`tests/coverage.rs`), shifts and rotates match a bit model for all 256 values, and DAA matches a reference function for all 256 A values and 8 flag combinations. `tests/coverage.rs` lists the opcodes still missing: the 11 unused bytes. Interrupts come in PR 3.
+Vectors in `tests/control.rs`, `tests/accum.rs` and `tests/cb.rs` check registers, memory writes and cycles for jumps, calls, stack operations, rotates, DAA and CB opcodes. `tests/common` holds the shared vector harness. Sweeps: all 256 CB opcodes run without halting (`tests/coverage.rs`), shifts and rotates match a bit model for all 256 values, and DAA matches `daa_reference`, a second model in `tests/accum.rs`, for all 256 A values and 8 flag combinations. `tests/coverage.rs` lists the opcodes still missing: the 11 unused bytes. Interrupts come in PR 3.
 
 ## PR 3 (interrupts, HALT, timers)
 Problem: the CPU needs IME, interrupt dispatch, HALT and timers, and the timers must advance at every bus access.
@@ -38,7 +38,7 @@ Design:
 - `Timer` keeps a 16 bit system counter that grows by 4 per M-cycle. DIV is the high byte. The timer input is the TAC enable bit AND one counter bit (9, 3, 5 or 7). TIMA counts on each falling edge of that input, so writing DIV or TAC can also count. On overflow TIMA reads 0 for one M-cycle, then TMA loads and the interrupt flag is set.
 - `SysBus` is flat memory plus `Timer`, IE and IF. Each read, write and idle does its access and then ticks the timer once (ADR 0002). The timer sees the access before the tick.
 
-Options: catch-up stepping after each instruction was rejected (ADR 0002). A per T-cycle timer was rejected: It needs four ticks per M-cycle for the same edges on bits 3 and up.
+Options: catch-up stepping after each instruction was rejected (ADR 0002). A per T-cycle timer was rejected: it needs four ticks per M-cycle for the same edges on bits 3 and up.
 
 Tests: `tests/interrupts.rs` (EI delay, RETI, priority, vectors, HALT, HALT bug, STOP, lock), `tests/timer.rs` (rates, edges, reload, seeded comparison with a bit-level model), `tests/coverage.rs` (all 245 base opcodes run, the 11 unused ones lock) and more hand-written DAA vectors.
 

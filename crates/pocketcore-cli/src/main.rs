@@ -6,5 +6,5 @@ fn main() {
     bus.load(0, &program);
     let mut cpu = Cpu::new();
     let steps = cpu.run(&mut bus, 100);
-    println!("spike done: a={} steps={}", cpu.regs.a, steps);
+    println!("done: a={} steps={}", cpu.regs.a, steps);
 }
