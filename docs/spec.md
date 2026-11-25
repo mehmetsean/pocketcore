@@ -56,7 +56,7 @@ Policy: no ROM, boot ROM or test ROM bytes are committed. No test ROM is bundled
 ## Demo plan
 Static page in `site/`, wasm build of the core with a canvas, keyboard and touch controls. It has no ROM: it ships a tiny hand-assembled homebrew-style program written for this repo (under 0x300 bytes, source in `demo/`, all rights reserved, bytes built from text by a function in the web crate) showing sprites, scrolling and a palette cycle (a tone is planned). A file picker reads a file the user picks; it never leaves the browser (the page has a CSP that limits connections to its own origin, and the browser check reads it). Panels: registers, tile viewer and frame time are built; disassembly is planned. Banner: "Demo program is original. Load only ROMs you own." Labels on every control, keyboard operable, works on a phone. `scripts/web_check.mjs` prints RESULT: PASS at desktop and phone sizes. Two PNG screenshots of the demo program are under docs/screenshots, cleaned with png_meta.py.
 
-## PR split (one feature each, under about 800 lines)
+## Build order (one feature each, under about 800 lines)
 0. Scaffold: Cargo workspace, LICENSE, README stub, CI, spec, design doc, ADRs 1 to 3, spike running a hand-written program headless.
 1. Registers, flags, bus trait, and the load, store and ALU opcodes with the vector harness.
 2. Control flow, stack, CB-prefixed opcodes, DAA, rest of the vector tables; all 501 opcodes covered by a coverage test.
@@ -74,12 +74,14 @@ Static page in `site/`, wasm build of the core with a canvas, keyboard and touch
 14. Docs, THIRD_PARTY_NOTICES.md, results.md, release v0.1.0. Done: notices, results.md with a self-test run of the runner, release. Waiting: a run of public test ROMs from a folder the owner supplies after checking their licenses. (Mac app is a separate spec.)
 
 ## ADR list
+These are the initial decisions. The numbers are not the file numbers in `docs/adr/`.
+
 1. Rust core as a library crate with no I/O; frontends are separate crates.
 2. Bus-driven ticking at every memory access over catch-up stepping.
 3. No boot ROM: set post-boot state directly; no logo data.
 4. Scanline PPU timed by dots first; FIFO only if tests demand it.
-5. Match-based opcode dispatch, benchmarked against a function table.
-6. ROM-free repo: hand-written vectors and mini ROMs; suites run from a user folder with pinned hashes.
+5. Match-based opcode dispatch; a comparison with a function table is planned.
+6. ROM-free repo: hand-written vectors and mini ROMs; suites run from a user folder, and pinned hashes are planned.
 7. Typed errors for input; random-input tests look for panics, they do not rule them out.
 8. Deterministic core: no clock, no randomness, no threads inside it.
 9. Snapshot format versioned and little-endian, plain bytes, no serde dependency in core (repo ADR 18).
