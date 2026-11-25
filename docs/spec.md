@@ -1,5 +1,7 @@
 # pocketcore spec (v0.1)
 
+Status: items 0 to 14 are built in version 0.1.0. Limits that remain are listed in the README under Honest limits.
+
 Crate name: pocketcore. Fallback name: dotmatrixcore. A name is free when `cargo search <name>` lists no crate with that exact name. Record the run date and result in the PR description, not here.
 
 ## Problem

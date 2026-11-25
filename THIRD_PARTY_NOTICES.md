@@ -9,7 +9,7 @@ Fuzz target only (`fuzz/`, outside the default workspace, never shipped), 10 cra
 Check: `cd fuzz && cargo metadata --format-version 1`, then read the `license` field of each package.
 
 ## Documentation used as reference
-- Pan Docs (public hardware documentation). License: to be recorded after it is checked. No code is copied from it.
+- Pan Docs (public hardware documentation, https://github.com/gbdev/pandocs). License: CC0-1.0 (check: `gh api repos/gbdev/pandocs/license --jq .license.spdx_id`). No code is copied from it.
 
 ## Test ROMs
 No test ROM is included in this repo. Suites such as Blargg, Mooneye and the acid2 ROMs are external and user-supplied. Their licenses are recorded here when verified.

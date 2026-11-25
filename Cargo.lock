@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "pocketcore-cli"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "pocketcore-core",
  "proptest",
@@ -83,14 +83,14 @@ dependencies = [
 
 [[package]]
 name = "pocketcore-core"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "pocketcore-web"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "pocketcore-core",
  "proptest",
