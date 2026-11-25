@@ -1,5 +1,7 @@
 # pocketcore spec (v0.1)
 
+Status: spec items 0 to 13 are built. Item 14 is partly done: the notices and the self-test results are in, and a run of public test ROMs is planned. Planned items are marked in each section, and limits are in the README under Honest limits.
+
 Crate name: pocketcore. Fallback name: dotmatrixcore. A name is free when `cargo search <name>` lists no crate with that exact name. Record the run date and result in the PR description, not here.
 
 ## Problem
@@ -49,7 +51,7 @@ Policy: no ROM, boot ROM or test ROM bytes are committed. No test ROM is bundled
 - Hand-assembled mini ROMs built in test code (a few bytes in a Rust array, not a file) for end-to-end checks such as a loop that writes a tile and expects a framebuffer hash.
 - Local-only suite runner: `scripts/run_suites.sh /path/to/your/test-roms` runs the Blargg and Mooneye ROMs the user supplies, using the serial output or the Mooneye register signature, and prints a pass table in `docs/results.md` format. The acid2 ROMs need a picture comparison and are planned. A missing folder returns the file exit code; `--skip-missing` skips with exit 0. CI does not run it. Pinned file hashes in `scripts/suites.sha256` are planned to let anyone confirm they have the same ROMs; the file has no hashes yet, and the hash list is planned to contain no ROM data.
 - Regression: golden framebuffer and audio hashes for the mini ROMs are planned; every fixed bug adds a case. A cargo-fuzz target for cartridge parse exists and is run locally. A CPU step target and a short CI run are planned.
-- CI runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` and `cargo bench -p pocketcore-cli --no-run`. `cargo doc` with warnings denied is run locally. The wasm build runs in CI on the public runner, and on the private self-hosted runner only when `WASM_TOOLCHAIN_BIN` is set there. `cargo doc` in CI, cargo-deny for licenses and the browser check in CI are planned; the browser check runs locally (`scripts/web_check.mjs`).
+- CI runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `scripts/selftest_suite.sh` and `cargo bench -p pocketcore-cli --no-run`. `cargo doc` with warnings denied is run locally. The wasm build runs in CI on the public runner, and on the private self-hosted runner only when `WASM_TOOLCHAIN_BIN` is set there. `cargo doc` in CI, cargo-deny for licenses and the browser check in CI are planned; the browser check runs locally (`scripts/web_check.mjs`).
 
 ## Demo plan
 Static page in `site/`, wasm build of the core with a canvas, keyboard and touch controls. It has no ROM: it ships a tiny hand-assembled homebrew-style program written for this repo (under 0x300 bytes, source in `demo/`, all rights reserved, bytes built from text by a function in the web crate) showing sprites, scrolling and a palette cycle (a tone is planned). A file picker reads a file the user picks; it never leaves the browser (the page has a CSP that limits connections to its own origin, and the browser check reads it). Panels: registers, tile viewer and frame time are built; disassembly is planned. Banner: "Demo program is original. Load only ROMs you own." Labels on every control, keyboard operable, works on a phone. `scripts/web_check.mjs` prints RESULT: PASS at desktop and phone sizes. Two PNG screenshots of the demo program are under docs/screenshots, cleaned with png_meta.py.
@@ -90,4 +92,4 @@ All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of prompts/LICE
 README and demo footer: "Not affiliated with or endorsed by Nintendo. Trademarks belong to their owners. No ROMs, boot ROMs or firmware are included or downloaded; use only software you own or that is freely licensed. Provided as is, no warranty." Technical docs say "DMG and CGB hardware". No console names, logos, logo bitmaps or boot code in the name, icon, art or store text. Test ROM licenses recorded in THIRD_PARTY_NOTICES.md; unverified ones stay external.
 
 ## Honest limits
-Does not pass every Mooneye test; the results table shows each pass and fail with the reason. It has not been compared with other emulators for accuracy. Audio accuracy is approximate in v0.1. Speed numbers come from one machine.
+Does not pass every Mooneye test; the results table is planned to show each pass and fail with the reason once public test ROMs are run. It has not been compared with other emulators for accuracy. Audio accuracy is approximate in v0.1. Speed numbers come from one machine.

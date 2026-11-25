@@ -27,6 +27,7 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - run: cargo bench -p pocketcore-cli --no-run
+      - run: bash scripts/selftest_suite.sh
       - if: ${{ !github.event.repository.private }}
         run: bash scripts/build_web.sh
       - if: ${{ github.event.repository.private }}

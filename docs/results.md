@@ -1,6 +1,6 @@
 # Test ROM results
 
-Status: no test ROMs have been run, so the table is empty. ROMs are not in this repo and are not downloaded.
+Status: no public test ROM has been run. The only run is the runner's own self-test on five tiny ROMs written for this repo (see below). ROMs from outside are not in this repo and are not downloaded.
 
 Run it on a folder of ROMs you own or that are freely licensed:
 
@@ -17,10 +17,19 @@ Result values:
 - timeout: no verdict inside the frame cap.
 - error: the file was rejected, for example an unsupported cartridge type.
 
+Self-test run (`scripts/selftest_suite.sh`, frame cap 300; it runs on every push in CI and in the local check). The ROMs are made by `scripts/make_selftest_roms.py`: two serial text ROMs, two register signature ROMs and one ROM that spins forever. The script reads this table from this file, compares it with the real output and exits 1 on any difference. It also checks that a table with one changed row differs from the real output and that the ROM maker refuses a non-empty folder, a file and a link. This shows the runner reads the four verdicts correctly. It says nothing about CPU, PPU or APU accuracy.
+
 | ROM | Result | Detail |
 | --- | --- | --- |
+| a_serial_pass.gb | pass | serial Passed |
+| b_serial_fail.gb | fail | serial Failed |
+| c_regs_pass.gb | pass | register signature 3 5 8 13 21 34 |
+| d_regs_fail.gb | fail | register signature 0x42 |
+| e_spin_timeout.gb | timeout | no verdict in 300 frames |
 
-Passed 0 of 0.
+Passed 2 of 5.
+
+Public suites (Blargg, Mooneye, acid2): not run. When you run one, the table has the same columns and the result is yours to record.
 
 ROM integrity is not pinned yet: `scripts/suites.sha256` has no hashes, so a result cannot be tied to an exact ROM file.
 
