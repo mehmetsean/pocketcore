@@ -1,26 +1,26 @@
-//! Machine snapshots as plain little-endian bytes.
+//! Machine snapshots.
 use crate::{Cpu, SysBus};
 use std::fmt;
 
-/// First four bytes of every snapshot.
+/// Magic bytes.
 pub const MAGIC: [u8; 4] = *b"PCSN";
-/// Format version, two bytes after the magic.
+/// Format version.
 pub const VERSION: u16 = 1;
-/// Bytes before the CPU section.
+/// Header size.
 pub const HEADER_LEN: usize = 15;
 
-/// Why a snapshot was rejected.
+/// Snapshot error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnapshotError {
-    /// Wrong first four bytes.
+    /// Wrong magic.
     BadMagic,
-    /// Version this build does not read.
+    /// Unknown version.
     BadVersion(u16),
-    /// Input ended early.
+    /// Too short.
     Truncated,
-    /// Made with a different cartridge.
+    /// Other cartridge.
     WrongRom,
-    /// A field is out of range.
+    /// Bad field.
     Invalid(&'static str),
 }
 
@@ -121,7 +121,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Snapshot of the whole machine. The ROM bytes are not stored.
+/// Take snapshot.
 pub fn snapshot(cpu: &Cpu, bus: &SysBus) -> Vec<u8> {
     let mut w = Writer(Vec::with_capacity(0x30000));
     w.bytes(&MAGIC);
@@ -133,7 +133,7 @@ pub fn snapshot(cpu: &Cpu, bus: &SysBus) -> Vec<u8> {
     w.0
 }
 
-/// Restore a snapshot. On an error the machine is unspecified.
+/// Restore snapshot.
 pub fn restore(cpu: &mut Cpu, bus: &mut SysBus, bytes: &[u8]) -> Loaded {
     let mut r = Reader { data: bytes, at: 0 };
     if r.take(4)? != MAGIC {

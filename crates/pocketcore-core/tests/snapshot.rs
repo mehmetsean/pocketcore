@@ -115,6 +115,32 @@ fn rejects_each_kind_of_bad_input() {
 }
 
 #[test]
+fn out_of_range_fields_are_rejected_by_name() {
+    let (mut cpu, mut bus) = (Cpu::new(), SysBus::new());
+    let good = snapshot(&cpu, &bus);
+    let cases = [
+        (30, 3, "ei delay"),
+        (39, 0x40, "cycle count"),
+        (65_580, 8, "timer control"),
+        (65_596, 2, "ppu dot"),
+        (88_649, 5, "rgb length"),
+        (88_679, 4, "duty"),
+        (88_796, 2, "vram bank"),
+        (88_797, 8, "wram bank"),
+        (121_699, 0x20, "hdma destination"),
+        (121_706, 2, "dma delay"),
+        (121_707, 1, "dma source"),
+        (121_710, 1, "dma position"),
+    ];
+    for (at, v, name) in cases {
+        let mut bad = good.clone();
+        bad[at] = v;
+        let e = restore(&mut cpu, &mut bus, &bad).unwrap_err();
+        assert_eq!(e, SnapshotError::Invalid(name), "offset {at}");
+    }
+}
+
+#[test]
 fn truncated_input_fails_at_every_length() {
     let (mut cpu, mut bus) = (Cpu::new(), SysBus::new());
     let good = snapshot(&cpu, &bus);

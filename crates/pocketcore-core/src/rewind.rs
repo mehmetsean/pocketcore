@@ -1,9 +1,9 @@
-//! Rewind ring buffer.
+//! Rewind buffer.
 use crate::snapshot::{restore, snapshot};
 use crate::{Cpu, SysBus};
 use std::collections::VecDeque;
 
-/// Keeps the newest snapshots, one per N frames. Memory is capacity times snapshot size.
+/// Rewind buffer.
 pub struct RewindBuffer {
     every: u32,
     capacity: usize,
@@ -12,7 +12,7 @@ pub struct RewindBuffer {
 }
 
 impl RewindBuffer {
-    /// One snapshot every `every` frames, at most `capacity` kept. Zero is raised to one.
+    /// New buffer.
     pub fn new(every: u32, capacity: usize) -> RewindBuffer {
         RewindBuffer {
             every: every.max(1),
@@ -27,7 +27,7 @@ impl RewindBuffer {
         self.snaps.len()
     }
 
-    /// True when nothing is held.
+    /// Is empty.
     pub fn is_empty(&self) -> bool {
         self.snaps.is_empty()
     }
@@ -37,7 +37,7 @@ impl RewindBuffer {
         self.snaps.iter().map(|s| s.len()).sum()
     }
 
-    /// Add a snapshot as the newest. The oldest is dropped when full.
+    /// Add newest.
     pub fn push(&mut self, snap: Vec<u8>) {
         if self.snaps.len() == self.capacity {
             self.snaps.pop_front();
@@ -45,7 +45,7 @@ impl RewindBuffer {
         self.snaps.push_back(snap);
     }
 
-    /// Remove the `steps` newest and return the last one removed. Nothing changes for 0 or too many.
+    /// Remove newest.
     pub fn pop_back(&mut self, steps: usize) -> Option<Vec<u8>> {
         if steps == 0 || steps > self.snaps.len() {
             return None;
@@ -56,7 +56,7 @@ impl RewindBuffer {
         out
     }
 
-    /// Call once after each frame. Takes a snapshot on every Nth call.
+    /// Per frame.
     pub fn on_frame(&mut self, cpu: &Cpu, bus: &SysBus) {
         self.count += 1;
         if self.count >= self.every {
@@ -65,7 +65,7 @@ impl RewindBuffer {
         }
     }
 
-    /// Go back `steps` snapshots. False when there are not that many.
+    /// Go back.
     pub fn rewind(
         &mut self,
         cpu: &mut Cpu,
