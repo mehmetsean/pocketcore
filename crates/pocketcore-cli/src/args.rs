@@ -75,6 +75,9 @@ pub fn parse_args(args: &[String]) -> Result<Command, CliError> {
                 let v = rest
                     .next()
                     .ok_or_else(|| CliError::Usage("--frames needs a value".to_string()))?;
+                if frames.is_some() {
+                    return Err(CliError::Usage("--frames given twice".to_string()));
+                }
                 frames = Some(number("--frames", v)?);
             }
             "--save" if is_run => {
@@ -247,6 +250,18 @@ mod tests {
             let m = usage_text(parse_args(&a(&["run", "g.gb", "--frames", big])));
             assert_eq!(m, format!("--frames must be at most 1000000, got '{big}'"));
         }
+    }
+
+    #[test]
+    fn a_repeated_frames_flag_is_rejected() {
+        let m = usage_text(parse_args(&a(&[
+            "run", "g.gb", "--frames", "2", "--frames", "3",
+        ])));
+        assert_eq!(m, "--frames given twice");
+        let m = usage_text(parse_args(&a(&[
+            "suite", "d", "--frames", "2", "--frames", "2",
+        ])));
+        assert_eq!(m, "--frames given twice");
     }
 
     #[test]
