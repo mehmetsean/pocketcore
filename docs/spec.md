@@ -1,6 +1,6 @@
 # pocketcore spec (v0.1)
 
-Status: items 0 to 14 are built in version 0.1.0. Limits that remain are listed in the README under Honest limits.
+Status: spec items 0 to 13 are built. Item 14 is partly done: the notices and the self-test results are in, and a run of public test ROMs is planned. Planned items are marked in each section, and limits are in the README under Honest limits.
 
 Crate name: pocketcore. Fallback name: dotmatrixcore. A name is free when `cargo search <name>` lists no crate with that exact name. Record the run date and result in the PR description, not here.
 
@@ -92,4 +92,4 @@ All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of prompts/LICE
 README and demo footer: "Not affiliated with or endorsed by Nintendo. Trademarks belong to their owners. No ROMs, boot ROMs or firmware are included or downloaded; use only software you own or that is freely licensed. Provided as is, no warranty." Technical docs say "DMG and CGB hardware". No console names, logos, logo bitmaps or boot code in the name, icon, art or store text. Test ROM licenses recorded in THIRD_PARTY_NOTICES.md; unverified ones stay external.
 
 ## Honest limits
-Does not pass every Mooneye test; the results table shows each pass and fail with the reason. It has not been compared with other emulators for accuracy. Audio accuracy is approximate in v0.1. Speed numbers come from one machine.
+Does not pass every Mooneye test; the results table is planned to show each pass and fail with the reason once public test ROMs are run. It has not been compared with other emulators for accuracy. Audio accuracy is approximate in v0.1. Speed numbers come from one machine.

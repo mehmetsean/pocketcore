@@ -13,7 +13,7 @@ def rom(code):
     r = bytearray(0x8000)
     r[0x100:0x103] = bytes([0xC3, 0x50, 0x01])
     r[0x150:0x150 + len(code)] = bytes(code)
-    r[0x14D] = 0xE7
+    r[0x14D] = 0xE7  # header sum
     return bytes(r)
 
 
@@ -36,6 +36,12 @@ def main():
         print("usage: make_selftest_roms.py <folder>", file=sys.stderr)
         return 2
     folder = Path(sys.argv[1])
+    if folder.is_symlink():
+        print("folder is a link", file=sys.stderr)
+        return 2
+    if folder.exists() and not folder.is_dir():
+        print("path is not a folder", file=sys.stderr)
+        return 2
     folder.mkdir(parents=True, exist_ok=True)
     if any(folder.iterdir()):
         print("folder is not empty", file=sys.stderr)
@@ -48,4 +54,5 @@ def main():
     return 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())
