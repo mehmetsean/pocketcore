@@ -89,6 +89,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pocketcore-web"
+version = "0.0.1"
+dependencies = [
+ "pocketcore-core",
+ "proptest",
+]
+
+[[package]]
 name = "proptest"
 version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

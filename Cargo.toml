@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/pocketcore-core", "crates/pocketcore-cli"]
+members = ["crates/pocketcore-core", "crates/pocketcore-cli", "crates/pocketcore-web"]
 
 [workspace.package]
 version = "0.0.1"
