@@ -7,14 +7,18 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const site = path.join(root, "site");
-const toolDir = process.env.BROWSER_CHECK_DIR;
-if (!toolDir) {
-  console.log("Set BROWSER_CHECK_DIR to the folder with playwright and @axe-core/playwright.");
+const toolDir = path.resolve(process.env.BROWSER_CHECK_DIR || path.join(root, "scripts", "browser"));
+const need = createRequire(path.join(toolDir, "package.json"));
+let chromium;
+let AxeBuilder;
+try {
+  ({ chromium } = need("playwright"));
+  ({ AxeBuilder } = need("@axe-core/playwright"));
+} catch (e) {
+  console.log(`Browser packages did not load: ${e.message.split("\n")[0]}`);
+  console.log("Run: npm ci --prefix scripts/browser");
   process.exit(1);
 }
-const need = createRequire(path.join(toolDir, "package.json"));
-const { chromium } = need("playwright");
-const { AxeBuilder } = need("@axe-core/playwright");
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const sizes = [

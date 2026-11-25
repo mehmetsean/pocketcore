@@ -8,6 +8,15 @@ Fuzz target only (`fuzz/`, outside the default workspace, never shipped), 10 cra
 - r-efi 6.0.0: MIT OR Apache-2.0 OR LGPL-2.1-or-later. The MIT option is the one taken.
 Check: `cd fuzz && cargo metadata --format-version 1`, then read the `license` field of each package.
 
+## Browser check
+Dev only: used by `scripts/web_check.mjs`, not part of the web page and not stored in this repo. The 4 npm packages in `scripts/browser/package-lock.json`:
+- @axe-core/playwright 4.14.0: MPL-2.0
+- axe-core 4.14.1: MPL-2.0
+- playwright 1.64.1: Apache-2.0
+- playwright-core 1.64.1: Apache-2.0
+
+Check: `cargo test -p pocketcore-web --test browser_pins` compares this list with the lockfile. The browser that `playwright install` downloads is not in this repo and keeps its own licenses.
+
 ## Documentation used as reference
 - Pan Docs (public hardware documentation, https://github.com/gbdev/pandocs). License: CC0-1.0 (check: `gh api repos/gbdev/pandocs/license --jq .license.spdx_id`). No code is copied from it.
 
