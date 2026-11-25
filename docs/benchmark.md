@@ -17,4 +17,11 @@ Each cell is the median of 3 runs of `scripts/bench.sh` (each run is itself a me
 How to read it:
 - N1 has one flat memory, no cycle counting, no flags beyond zero, and a table of boxed closures for 9 opcodes. The core counts M-cycles and sets every flag, so the CPU-only row is lower than N1 here.
 - The full system row ticks the timer, the PPU and DMA on every memory access (ADR 2). A frame is 17,556 M-cycles, and the frame rate is the cycles run divided by that.
-- Snapshot, restore and rewind numbers are not measured yet.
+- Snapshot and restore are timed on a machine with no cartridge after 30 frames of the same program. A snapshot is 121,713 bytes. At one snapshot every 6 frames (10 a second), 10 seconds of rewind hold 100 snapshots, which is 12,171,300 bytes (100 times the snapshot size).
+
+| Step | Time per call (microseconds), range over 5 runs |
+| --- | --- |
+| snapshot | 1.7 to 3.0 |
+| restore | 1.4 to 2.0 |
+
+Each run of `scripts/bench.sh` prints the median of 5 timings of 200 calls. The range is over 5 runs of the bench command, measured with other work running on the machine (load average 8 to 9, so the upper values are noisy). A CGB machine with a drawn picture is larger and was not timed.

@@ -110,5 +110,12 @@ Tests: `hdma/tests.rs` (address masks, counts, cancel, wrap, a property test), `
 
 Complexity: O(16) per block.
 
+## Snapshot and rewind
+Problem: save and restore the whole machine, step back in time and run frames faster.
+
+Design (ADR 18): `snapshot(&Cpu, &SysBus)` and `restore` in `snapshot.rs` write and read plain little-endian bytes. Each struct with private fields has a `save` and `load` pair next to its fields. `RewindBuffer` in `rewind.rs` keeps the newest B snapshots, one per N frames. `run_frames` and `fast_forward` in `run.rs` count frames in M-cycles. The ROM is not stored.
+
+Tests: `tests/snapshot.rs` and `rewind/tests.rs`. Complexity: O(S) for snapshot and restore, memory O(B x S).
+
 ## Complexity
 Step is O(1) per instruction. Run is O(max steps).
