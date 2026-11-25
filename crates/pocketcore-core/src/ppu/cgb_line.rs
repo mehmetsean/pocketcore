@@ -86,7 +86,7 @@ impl Ppu {
             self.put(x, bg.color(attr & 7, ids[x]));
         }
         if win_used {
-            self.win_line += 1;
+            self.win_line = self.win_line.saturating_add(1);
         }
     }
 

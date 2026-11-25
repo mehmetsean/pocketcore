@@ -1,4 +1,5 @@
 use super::*;
+use crate::SnapshotError;
 
 fn ring(cap: usize, items: &[u8]) -> RewindBuffer {
     let mut r = RewindBuffer::new(1, cap);
@@ -69,4 +70,61 @@ fn rewind_restores_the_older_state() {
     assert_eq!(r.len(), 1);
     assert_eq!(r.rewind(&mut cpu, &mut bus, 2), Ok(false));
     assert_eq!(cpu.regs.pc, 0x20);
+}
+
+#[test]
+fn pop_back_with_the_largest_count_changes_nothing() {
+    let mut r = ring(4, &[1, 2]);
+    assert_eq!(r.pop_back(usize::MAX), None);
+    assert_eq!(r.len(), 2);
+}
+
+#[test]
+fn a_failed_rewind_keeps_every_entry() {
+    let (mut cpu, mut bus) = (Cpu::new(), SysBus::new());
+    let good = snapshot(&cpu, &bus);
+    let mut bad_magic = good.clone();
+    bad_magic[0] = b'X';
+    let mut bad_line = good.clone();
+    bad_line[15 + 25 + 65_536 + 7 + 4] = 200;
+    let mut r = RewindBuffer::new(1, 4);
+    for s in [good.clone(), bad_magic, bad_line] {
+        r.push(s);
+    }
+    assert_eq!(
+        r.rewind(&mut cpu, &mut bus, 2),
+        Err(SnapshotError::BadMagic)
+    );
+    assert_eq!(r.len(), 3);
+    let e = r.rewind(&mut cpu, &mut bus, 1);
+    assert_eq!(e, Err(SnapshotError::Invalid("ppu line")));
+    assert_eq!(r.len(), 3);
+    assert_eq!(r.rewind(&mut cpu, &mut bus, 3), Ok(true));
+    assert!(r.is_empty());
+}
+
+#[test]
+fn rewind_with_zero_or_too_many_steps_changes_nothing() {
+    let (mut cpu, mut bus) = (Cpu::new(), SysBus::new());
+    let mut r = ring(4, &[1, 2]);
+    assert_eq!(r.rewind(&mut cpu, &mut bus, 0), Ok(false));
+    assert_eq!(r.rewind(&mut cpu, &mut bus, usize::MAX), Ok(false));
+    assert_eq!(r.len(), 2);
+}
+
+#[test]
+fn the_frame_count_is_kept_after_a_rewind() {
+    let (mut cpu, mut bus) = (Cpu::new(), SysBus::new());
+    let mut r = RewindBuffer::new(3, 10);
+    for _ in 0..6 {
+        r.on_frame(&cpu, &bus);
+    }
+    r.on_frame(&cpu, &bus);
+    assert_eq!(r.len(), 2);
+    assert_eq!(r.rewind(&mut cpu, &mut bus, 1), Ok(true));
+    assert_eq!(r.len(), 1);
+    r.on_frame(&cpu, &bus);
+    assert_eq!(r.len(), 1);
+    r.on_frame(&cpu, &bus);
+    assert_eq!(r.len(), 2);
 }

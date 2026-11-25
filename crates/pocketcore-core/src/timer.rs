@@ -144,4 +144,53 @@ mod tests {
         t.tick();
         assert!(t.div_bit());
     }
+
+    fn round(t: &Timer) -> Timer {
+        let mut w = Writer(Vec::new());
+        t.save(&mut w);
+        let mut out = Timer::new();
+        assert_eq!(out.load(&mut Reader::new(&w.0)), Ok(()));
+        out
+    }
+
+    fn busy() -> Timer {
+        Timer {
+            counter: 0xABC0,
+            tima: 0x12,
+            tma: 0x34,
+            tac: 5,
+            reload: true,
+            loading: true,
+        }
+    }
+
+    #[test]
+    fn every_field_survives_a_round_trip() {
+        let b = round(&busy());
+        assert_eq!((b.counter, b.tima, b.tma, b.tac), (0xABC0, 0x12, 0x34, 5));
+        assert!(b.reload && b.loading);
+        let fresh = Timer::new();
+        assert!(!fresh.reload && !fresh.loading);
+    }
+
+    #[test]
+    fn a_restored_loading_flag_blocks_a_tima_write() {
+        let mut b = round(&busy());
+        b.write(0xFF05, 0x77);
+        assert_eq!(b.read(0xFF05), 0x12);
+        let mut fresh = Timer::new();
+        fresh.write(0xFF05, 0x77);
+        assert_eq!(fresh.read(0xFF05), 0x77);
+    }
+
+    #[test]
+    fn a_restored_reload_flag_fires_on_the_next_tick() {
+        let mut b = round(&Timer {
+            loading: false,
+            ..busy()
+        });
+        assert!(b.tick());
+        assert_eq!(b.read(0xFF05), 0x34);
+        assert!(!Timer::new().tick());
+    }
 }

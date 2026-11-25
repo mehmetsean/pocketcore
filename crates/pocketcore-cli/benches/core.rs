@@ -87,12 +87,12 @@ fn snap_times() -> (f64, f64, usize) {
     let bytes = snapshot(&cpu, &bus);
     let snap = timed(|| {
         for _ in 0..COPIES {
-            black_box(snapshot(&cpu, &bus));
+            black_box(snapshot(black_box(&cpu), black_box(&bus)));
         }
     });
     let back = timed(|| {
         for _ in 0..COPIES {
-            restore(&mut cpu, &mut bus, black_box(&bytes)).unwrap();
+            restore(black_box(&mut cpu), black_box(&mut bus), black_box(&bytes)).unwrap();
         }
     });
     (snap / COPIES as f64, back / COPIES as f64, bytes.len())

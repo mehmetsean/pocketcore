@@ -69,6 +69,9 @@ pub(crate) struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
+    pub(crate) fn new(data: &'a [u8]) -> Reader<'a> {
+        Reader { data, at: 0 }
+    }
     pub(crate) fn take(&mut self, n: usize) -> Result<&'a [u8], SnapshotError> {
         let end = self.at.checked_add(n).ok_or(SnapshotError::Truncated)?;
         let out = self
@@ -135,7 +138,7 @@ pub fn snapshot(cpu: &Cpu, bus: &SysBus) -> Vec<u8> {
 
 /// Restore snapshot.
 pub fn restore(cpu: &mut Cpu, bus: &mut SysBus, bytes: &[u8]) -> Loaded {
-    let mut r = Reader { data: bytes, at: 0 };
+    let mut r = Reader::new(bytes);
     if r.take(4)? != MAGIC {
         return Err(SnapshotError::BadMagic);
     }

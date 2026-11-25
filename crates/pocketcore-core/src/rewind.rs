@@ -12,7 +12,7 @@ pub struct RewindBuffer {
 }
 
 impl RewindBuffer {
-    /// New buffer.
+    /// Costs memory.
     pub fn new(every: u32, capacity: usize) -> RewindBuffer {
         RewindBuffer {
             every: every.max(1),
@@ -72,10 +72,13 @@ impl RewindBuffer {
         bus: &mut SysBus,
         steps: usize,
     ) -> Result<bool, crate::SnapshotError> {
-        match self.pop_back(steps) {
-            Some(bytes) => restore(cpu, bus, &bytes).map(|()| true),
-            None => Ok(false),
+        if steps == 0 || steps > self.snaps.len() {
+            return Ok(false);
         }
+        let keep = self.snaps.len() - steps;
+        restore(cpu, bus, &self.snaps[keep])?;
+        self.snaps.truncate(keep);
+        Ok(true)
     }
 }
 

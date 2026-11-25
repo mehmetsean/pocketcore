@@ -319,4 +319,28 @@ mod tests {
         rtc.write(0x0A, 25);
         assert_eq!(latched_at(&mut rtc, 0)[..3], [1, 0, 1]);
     }
+
+    #[test]
+    fn every_field_survives_a_round_trip() {
+        let a = Rtc {
+            total: 90_061,
+            halt: true,
+            carry: true,
+            last: BASE,
+            now: BASE + 5,
+            latched: [1, 2, 3, 4, 5],
+            armed: true,
+            synced: true,
+            loaded: true,
+        };
+        let mut w = Writer(Vec::new());
+        a.save(&mut w);
+        let mut b = Rtc::new();
+        assert_eq!(b.load(&mut Reader::new(&w.0)), Ok(()));
+        assert_eq!((b.total, b.last, b.now), (90_061, BASE, BASE + 5));
+        assert_eq!(b.latched, [1, 2, 3, 4, 5]);
+        assert!(b.halt && b.carry && b.armed && b.synced && b.loaded);
+        let fresh = Rtc::new();
+        assert!(!fresh.halt && !fresh.carry && !fresh.armed && !fresh.loaded);
+    }
 }

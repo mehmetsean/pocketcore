@@ -590,3 +590,41 @@ impl Cpu {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod snap_tests {
+    use super::*;
+
+    #[test]
+    fn every_field_survives_a_round_trip() {
+        let a = Cpu {
+            regs: Regs {
+                a: 1,
+                f: 0xB0,
+                b: 3,
+                c: 4,
+                d: 5,
+                e: 6,
+                h: 7,
+                l: 8,
+                sp: 0x9ABC,
+                pc: 0xDEF0,
+            },
+            ime: true,
+            halted: true,
+            locked: true,
+            ei_delay: 2,
+            halt_bug: true,
+            m_cycles: 0x0102_0304_0506,
+        };
+        let mut w = Writer(Vec::new());
+        a.save(&mut w);
+        let mut b = Cpu::new();
+        assert_eq!(b.load(&mut Reader::new(&w.0)), Ok(()));
+        assert_eq!(b.regs, a.regs);
+        assert!(b.ime && b.halted && b.locked && b.halt_bug);
+        assert_eq!((b.ei_delay, b.m_cycles), (2, 0x0102_0304_0506));
+        let fresh = Cpu::new();
+        assert!(!fresh.ime && !fresh.halt_bug && fresh.ei_delay == 0);
+    }
+}
