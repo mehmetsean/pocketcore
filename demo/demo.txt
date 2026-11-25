@@ -1,0 +1,40 @@
+; Original demo program. Hex bytes, one note per line after a semicolon.
+; "@0100" sets the write position. The header checksum is added by the builder.
+@0100
+00 C3 50 01          ; nop, jp 0150
+@0134
+50 4F 43 4B 45 54 44 45 4D 4F   ; title POCKETDEMO
+@0150
+21 00 80             ; ld hl,8000
+11 00 02             ; ld de,0200 tile data
+0E 50                ; ld c,80
+1A 22 13 0D 20 FA    ; copy loop
+21 00 98             ; ld hl,9800 map
+7D E6 03 22 7C FE 9C 20 F7   ; fill map, tile = column and 3
+21 00 FE             ; ld hl,FE00 sprites
+3E 38 22 3E 08 22 3E 04 22 AF 22   ; sprite 0 y x tile flags
+3E 74 22 3E 58 22 3E 04 22 3E 10 22   ; sprite 1, second palette
+3E 93 E0 40          ; lcdc on, background, sprites
+3E E4 E0 47          ; bgp
+3E E4 E0 48          ; obp0
+3E 1B E0 49          ; obp1
+AF E0 80             ; frame counter = 0
+F0 44 FE 90 38 FA    ; loop: wait for vblank
+F0 80 3C E0 80 E0 43 ; counter + 1, scroll x
+21 01 FE 34          ; sprite 0 x + 1
+E6 1F 20 06 F0 47 07 07 E0 47   ; every 32 frames rotate bgp
+3E 20 E0 00 F0 00 47 ; read d-pad into b
+21 05 FE             ; sprite 1 x
+CB 40 20 01 34       ; right
+CB 48 20 01 35       ; left
+21 04 FE             ; sprite 1 y
+CB 50 20 01 35       ; up
+CB 58 20 01 34       ; down
+F0 44 FE 90 30 FA    ; wait for vblank end
+18 BC                ; jr loop
+@0200
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00   ; tile 0 blank
+F0 00 F0 00 F0 00 F0 00 F0 00 F0 00 F0 00 F0 00   ; tile 1 half
+00 FF 00 FF 00 FF 00 FF 00 00 00 00 00 00 00 00   ; tile 2 band
+AA AA 00 00 AA AA 00 00 AA AA 00 00 AA AA 00 00   ; tile 3 dots
+3C 3C 7E 7E FF FF FF FF FF FF FF FF 7E 7E 3C 3C   ; tile 4 ball

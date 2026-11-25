@@ -12,7 +12,7 @@ Actions stays off while the repo is private, so the job also has a public-repo c
 - One job on `ubuntu-latest` with the stable toolchain only. No OS or toolchain matrix.
 - `timeout-minutes` on every job.
 - Cargo cache through a cache action.
-- No browser jobs until the web demo exists.
+- No browser jobs in CI. The wasm build runs only when the repository is public (ADR 19); the browser check is run locally with `scripts/web_check.mjs`.
 
 ## Consequences
 Docs-only pull requests start no run. If branch protection later requires the check, a docs-only PR needs a fallback job or a ruleset exception. This ADR is numbered 11 because ADRs 4 to 10 are reserved in `docs/spec.md`.

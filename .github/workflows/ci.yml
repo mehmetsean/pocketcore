@@ -15,14 +15,24 @@ jobs:
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","tuzunko-local"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - if: ${{ !github.event.repository.private }}
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
       - if: ${{ !github.event.repository.private }}
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - run: cargo bench -p pocketcore-cli --no-run
+      - if: ${{ !github.event.repository.private }}
+        run: bash scripts/build_web.sh
+      - if: ${{ github.event.repository.private }}
+        run: |
+          if [ -n "${WASM_TOOLCHAIN_BIN:-}" ] && [ -x "$WASM_TOOLCHAIN_BIN/cargo" ]; then
+            bash scripts/build_web.sh
+          else
+            echo "WASM_TOOLCHAIN_BIN not set on this runner, wasm build skipped"
+          fi

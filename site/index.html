@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>pocketcore demo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%232f5d50'/%3E%3Crect x='4' y='4' width='8' height='8' fill='%23e8f0d8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>pocketcore demo</h1>
+  <p class="banner">Demo program is original. Load only ROMs you own.</p>
+  <noscript><p class="banner">This demo needs JavaScript and WebAssembly. Both are off or missing in this browser.</p></noscript>
+</header>
+<main>
+  <section aria-labelledby="screen-title" class="screen-box">
+    <h2 id="screen-title">Screen</h2>
+    <canvas id="screen" width="160" height="144" tabindex="0" role="application" aria-label="Emulator screen. Focus it to use the keyboard: arrow keys, Z for A, X for B, C for Select, V for Start."></canvas>
+    <p id="status" role="status"></p>
+  </section>
+
+  <section aria-labelledby="run-title" class="run-box">
+    <h2 id="run-title">Run controls</h2>
+    <div class="row">
+      <button type="button" id="pause" aria-pressed="false">Pause</button>
+      <button type="button" id="rewind" aria-pressed="false">Rewind</button>
+      <button type="button" id="fast" aria-pressed="false">Fast forward</button>
+      <button type="button" id="demo">Load demo</button>
+    </div>
+    <p class="file-row">
+      <label for="rom">Load your own ROM. The file stays in this browser.</label>
+      <input type="file" id="rom" accept=".gb,.gbc,.bin">
+    </p>
+    <p class="hint">Keys work while the screen has focus: arrow keys, Z is A, X is B, C is Select, V is Start.</p>
+  </section>
+
+  <section aria-labelledby="pad-title" class="pad-box">
+    <h2 id="pad-title">Buttons</h2>
+    <div class="pad">
+      <div class="dpad">
+        <button type="button" data-bit="4" class="up">Up</button>
+        <button type="button" data-bit="2" class="left">Left</button>
+        <button type="button" data-bit="1" class="right">Right</button>
+        <button type="button" data-bit="8" class="down">Down</button>
+      </div>
+      <div class="face">
+        <button type="button" data-bit="32">B</button>
+        <button type="button" data-bit="16">A</button>
+        <button type="button" data-bit="64">Select</button>
+        <button type="button" data-bit="128">Start</button>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="regs-title" class="panel">
+    <h2 id="regs-title">Registers</h2>
+    <dl id="regs"></dl>
+  </section>
+
+  <section aria-labelledby="tiles-title" class="panel">
+    <h2 id="tiles-title">Tile viewer</h2>
+    <canvas id="tiles" width="128" height="192" role="img" aria-label="All 384 tiles in video memory bank 0, 16 per row"></canvas>
+  </section>
+
+  <section aria-labelledby="time-title" class="panel">
+    <h2 id="time-title">Frame time</h2>
+    <p id="frame-time">No frames yet.</p>
+  </section>
+</main>
+<footer>
+  <p>Not affiliated with or endorsed by Nintendo. Trademarks belong to their owners. No ROMs, boot ROMs or firmware are included or downloaded; use only software you own or that is freely licensed. Provided as is, no warranty.</p>
+  <p>All rights reserved by Mehmet Tuzunkan. You may view the code and run it to evaluate it.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
