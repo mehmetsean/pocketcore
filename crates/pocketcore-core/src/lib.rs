@@ -26,7 +26,7 @@ pub use ppu::{
 };
 pub use regs::{Regs, FLAG_C, FLAG_H, FLAG_N, FLAG_Z};
 pub use rewind::RewindBuffer;
-pub use run::{fast_forward, run_frames, FRAME_CYCLES, MAX_SPEED};
+pub use run::{cycle_dots, fast_forward, run_frames, FRAME_CYCLES, FRAME_DOTS, MAX_SPEED};
 pub use snapshot::{restore, snapshot, SnapshotError, HEADER_LEN, MAGIC, VERSION};
 pub use sysbus::SysBus;
 pub use timer::Timer;

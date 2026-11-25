@@ -41,8 +41,12 @@ fn zero_settings_are_raised_to_one() {
     r.push(vec![1]);
     r.push(vec![2]);
     assert_eq!(r.len(), 1);
+    assert_eq!(r.pop_back(1), Some(vec![2]));
     r.on_frame(&Cpu::new(), &SysBus::new());
     assert_eq!(r.len(), 1);
+    r.on_frame(&Cpu::new(), &SysBus::new());
+    assert_eq!(r.len(), 1);
+    assert_eq!(r.bytes(), snapshot(&Cpu::new(), &SysBus::new()).len());
 }
 
 #[test]

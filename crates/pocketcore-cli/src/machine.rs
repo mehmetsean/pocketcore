@@ -95,13 +95,14 @@ impl Machine {
 
     /// Run frames.
     pub fn run(&mut self, frames: u64, stop_on_verdict: bool) {
-        let limit = self
-            .cpu
-            .m_cycles
-            .saturating_add(frames.saturating_mul(FRAME_CYCLES));
-        while self.cpu.m_cycles < limit {
+        let budget = frames.saturating_mul(pocketcore_core::FRAME_DOTS);
+        let mut done: u64 = 0;
+        while done < budget {
             let op = peek(&self.bus, self.cpu.regs.pc);
+            let start = self.cpu.m_cycles;
+            let rate = pocketcore_core::cycle_dots(&self.bus);
             self.cpu.step(&mut self.bus);
+            done = done.saturating_add((self.cpu.m_cycles - start).saturating_mul(rate));
             self.poll_serial();
             if op == 0x40 {
                 self.check_signature();

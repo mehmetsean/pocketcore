@@ -624,6 +624,38 @@ fn fast_forward_runs_the_clamped_frame_count() {
     assert!(m.0.m_cycles < (5 + MAX_SPEED as u64) * FRAME_CYCLES);
 }
 
+#[test]
+fn run_frames_and_fast_forward_count_ppu_frames_at_double_speed() {
+    for double in [false, true] {
+        let mut m = machine(&rom(0x00, true, 0, &[0x18, 0xFE]));
+        m.1.cgb.double = double;
+        let start = m.1.ppu.frames();
+        run_frames(&mut m.0, &mut m.1, 10);
+        assert_eq!(m.1.ppu.frames() - start, 10, "double {double}");
+        let mid = m.1.ppu.frames();
+        assert_eq!(fast_forward(&mut m.0, &mut m.1, 4), 4);
+        assert_eq!(m.1.ppu.frames() - mid, 4, "double {double}");
+    }
+}
+
+#[test]
+fn halted_and_locked_cpu_state_survive_restore() {
+    for (halted, locked) in [(true, false), (false, true), (true, true)] {
+        let r = rom(0x00, false, 0, &[]);
+        let mut a = machine(&r);
+        a.0.halted = halted;
+        a.0.locked = locked;
+        let s = snapshot(&a.0, &a.1);
+        let mut b = machine(&r);
+        assert!(!b.0.halted && !b.0.locked);
+        assert_eq!(restore(&mut b.0, &mut b.1, &s), Ok(()));
+        assert_eq!((b.0.halted, b.0.locked), (halted, locked));
+        let pc = b.0.regs.pc;
+        b.0.step(&mut b.1);
+        assert_eq!(b.0.regs.pc, pc);
+    }
+}
+
 fn program() -> impl Strategy<Value = (u8, bool, Vec<u8>, Vec<u8>)> {
     (
         prop::sample::select(vec![0x00u8, 0x03, 0x10, 0x1B]),

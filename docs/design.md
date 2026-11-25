@@ -113,7 +113,7 @@ Complexity: O(16) per block.
 ## Snapshot and rewind
 Problem: save and restore the whole machine, step back in time and run frames faster.
 
-Design (ADR 18): `snapshot(&Cpu, &SysBus)` and `restore` in `snapshot.rs` write and read plain little-endian bytes. Each struct with private fields has a `save` and `load` pair next to its fields. `RewindBuffer` in `rewind.rs` keeps the newest B snapshots, one per N frames, and a failed rewind keeps its entry. `run_frames` and `fast_forward` in `run.rs` count frames in M-cycles. The ROM is not stored.
+Design (ADR 18): `snapshot(&Cpu, &SysBus)` and `restore` in `snapshot.rs` write and read plain little-endian bytes. Each struct with private fields has a `save` and `load` pair next to its fields. `RewindBuffer` in `rewind.rs` keeps the newest B snapshots, one per N frames, and a failed rewind keeps its entry. `run_frames` and `fast_forward` in `run.rs` count frames in PPU dots, so CGB double speed runs the same number of PPU frames. The ROM is not stored.
 
 Tests: `tests/snapshot.rs` and `rewind/tests.rs`. Complexity: O(S) for snapshot and restore, memory O(B x S).
 
