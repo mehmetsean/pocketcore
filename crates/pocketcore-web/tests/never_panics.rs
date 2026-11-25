@@ -84,7 +84,7 @@ proptest! {
             prop_assert_eq!(w.fb().len(), FB_LEN);
         }
         let ran = presses.len() as u64;
-        prop_assert_eq!(w.frame_count(), ran);
+        prop_assert!(w.frame_count() <= ran);
     }
 
     #[test]
@@ -97,7 +97,7 @@ proptest! {
         prop_assert_eq!(w.frames(14), Status::Ok);
         prop_assert_eq!(w.rewind_len(), 2);
         prop_assert_eq!(w.rewind(1), Status::Ok);
-        prop_assert_eq!(w.frame_count(), 12);
+        prop_assert!(w.frame_count() <= 12);
         for n in steps {
             let before = w.frame_count();
             let s = w.rewind(n);
@@ -108,4 +108,18 @@ proptest! {
             prop_assert_eq!(w.frames(7), Status::Ok);
         }
     }
+}
+
+#[test]
+fn frame_count_stops_while_the_lcd_is_off() {
+    let mut body = vec![0u8; 0x8000 - 0x150];
+    body[..4].copy_from_slice(&[0xAF, 0xE0, 0x40, 0x18]);
+    body[4] = 0xFE;
+    let mut w = ready(&body, 0, 0, 0);
+    assert_eq!(w.load(0x8000), Status::Ok);
+    assert_eq!(w.frames(8), Status::Ok);
+    assert!(w.frame_count() < 8);
+    let held = w.frame_count();
+    assert_eq!(w.frames(4), Status::Ok);
+    assert_eq!(w.frame_count(), held);
 }

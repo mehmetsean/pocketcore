@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- CLI: a repeated `--frames` flag is a usage error.
+- Web: the frame counter stops while the LCD is off, now documented and tested.
+
 ## 0.1.0
 - Core library: SM83 CPU with interrupts, HALT and timers, DMG drawing (background, window, sprites), a four channel APU with a sample buffer, CGB mode (double speed, banking, color palettes, HDMA), cartridges ROM only, MBC1, MBC3 with a clock and MBC5, battery RAM as plain bytes.
 - Snapshot and restore, a rewind buffer, `run_frames` and `fast_forward` (ADR 18).
