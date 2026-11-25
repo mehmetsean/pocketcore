@@ -8,7 +8,7 @@ pub const FRAME_DOTS: u64 = 70_224;
 /// Speed cap.
 pub const MAX_SPEED: u32 = 16;
 
-/// Dots per cycle.
+/// Cycle dots.
 pub fn cycle_dots(bus: &SysBus) -> u64 {
     if bus.cgb.double {
         2
