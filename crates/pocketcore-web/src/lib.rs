@@ -1,5 +1,5 @@
 #![deny(missing_docs)]
-//! Browser build of the core. Plain C style exports, fixed buffers, no panics on input.
+//! Browser exports.
 
 pub mod demo;
 pub mod web;
@@ -15,13 +15,13 @@ fn with<R>(f: impl FnOnce(&mut Web) -> R) -> R {
     WEB.with(|w| f(&mut w.borrow_mut()))
 }
 
-/// ROM input buffer.
+/// ROM buffer.
 #[no_mangle]
 pub extern "C" fn pc_rom_ptr() -> *const u8 {
-    with(|w| w.rom.as_ptr())
+    with(|w| w.rom().as_ptr())
 }
 
-/// ROM input size.
+/// ROM size.
 #[no_mangle]
 pub extern "C" fn pc_rom_cap() -> u32 {
     web::ROM_CAP as u32
@@ -30,28 +30,28 @@ pub extern "C" fn pc_rom_cap() -> u32 {
 /// Screen RGBA.
 #[no_mangle]
 pub extern "C" fn pc_fb_ptr() -> *const u8 {
-    with(|w| w.fb.as_ptr())
+    with(|w| w.fb().as_ptr())
 }
 
-/// Tile sheet RGBA.
+/// Tile RGBA.
 #[no_mangle]
 pub extern "C" fn pc_tiles_ptr() -> *const u8 {
-    with(|w| w.tiles.as_ptr())
+    with(|w| w.tiles().as_ptr())
 }
 
-/// Register slots, u32 each.
+/// Register slots.
 #[no_mangle]
 pub extern "C" fn pc_regs_ptr() -> *const u32 {
-    with(|w| w.regs.as_ptr())
+    with(|w| w.regs().as_ptr())
 }
 
-/// Load the input buffer.
+/// Load ROM.
 #[no_mangle]
 pub extern "C" fn pc_load(len: u32) -> i32 {
     with(|w| w.load(len as usize) as i32)
 }
 
-/// Load the demo.
+/// Load demo.
 #[no_mangle]
 pub extern "C" fn pc_load_demo() -> i32 {
     with(|w| w.load_demo() as i32)

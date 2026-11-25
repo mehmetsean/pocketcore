@@ -1,18 +1,19 @@
 //! Machine wrapper for the browser.
+#![forbid(unsafe_code)]
 use crate::demo;
 use pocketcore_core::{
     CartError, Cartridge, Cpu, RewindBuffer, SysBus, FRAME_DOTS, HEIGHT, MAX_SPEED, WIDTH,
 };
 
-/// Largest ROM taken.
+/// Max ROM.
 pub const ROM_CAP: usize = 8 * 1024 * 1024;
-/// RGBA bytes of the screen.
+/// Screen bytes.
 pub const FB_LEN: usize = WIDTH * HEIGHT * 4;
-/// Tile sheet width.
+/// Tile width.
 pub const TILE_W: usize = 128;
-/// Tile sheet height.
+/// Tile height.
 pub const TILE_H: usize = 192;
-/// RGBA bytes of the tile sheet.
+/// Tile bytes.
 pub const TILES_LEN: usize = TILE_W * TILE_H * 4;
 /// Register slots.
 pub const REGS_LEN: usize = 14;
@@ -32,7 +33,7 @@ const SHADES: [[u8; 3]; 4] = [
 pub enum Status {
     /// Fine.
     Ok = 0,
-    /// Image too short.
+    /// Too short.
     TooShort = 1,
     /// Header checksum.
     BadChecksum = 2,
@@ -44,18 +45,16 @@ pub enum Status {
     RomLength = 5,
     /// Cartridge type.
     Unsupported = 6,
-    /// Over the cap.
+    /// Too large.
     TooLarge = 7,
     /// Nothing loaded.
     NoMachine = 8,
-    /// Nothing to go back to.
+    /// No rewind.
     NoRewind = 9,
-    /// Snapshot refused.
-    BadSnapshot = 10,
     /// Other cartridge error.
-    Cart = 11,
-    /// Demo source bad.
-    BadDemo = 12,
+    Cart = 10,
+    /// Bad demo.
+    BadDemo = 11,
 }
 
 impl From<CartError> for Status {
@@ -67,7 +66,7 @@ impl From<CartError> for Status {
             CartError::BadRamSize(_) => Status::BadRamSize,
             CartError::RomLength { .. } => Status::RomLength,
             CartError::Unsupported(_) => Status::Unsupported,
-            _ => Status::Cart,
+            CartError::SaveLength { .. } => Status::Cart,
         }
     }
 }
@@ -81,14 +80,10 @@ struct Running {
 /// Browser state.
 pub struct Web {
     running: Option<Running>,
-    /// ROM input.
-    pub rom: Vec<u8>,
-    /// Screen RGBA.
-    pub fb: Vec<u8>,
-    /// Tile sheet RGBA.
-    pub tiles: Vec<u8>,
-    /// Register slots.
-    pub regs: Vec<u32>,
+    rom: Vec<u8>,
+    fb: Vec<u8>,
+    tiles: Vec<u8>,
+    regs: Vec<u32>,
     buttons: u8,
 }
 
@@ -98,7 +93,7 @@ impl Default for Web {
     }
 }
 
-/// Joypad register value.
+/// Joypad value.
 pub fn joypad(select: u8, buttons: u8) -> u8 {
     let mut low = 0x0F;
     if select & 0x10 == 0 {
@@ -135,7 +130,32 @@ impl Web {
         }
     }
 
-    /// Load the first len bytes of the input.
+    /// ROM input.
+    pub fn rom(&self) -> &[u8] {
+        &self.rom
+    }
+
+    /// ROM input, writable.
+    pub fn rom_mut(&mut self) -> &mut [u8] {
+        &mut self.rom
+    }
+
+    /// Screen RGBA.
+    pub fn fb(&self) -> &[u8] {
+        &self.fb
+    }
+
+    /// Tile RGBA.
+    pub fn tiles(&self) -> &[u8] {
+        &self.tiles
+    }
+
+    /// Register slots.
+    pub fn regs(&self) -> &[u32] {
+        &self.regs
+    }
+
+    /// Load ROM.
     pub fn load(&mut self, len: usize) -> Status {
         if len > ROM_CAP {
             return Status::TooLarge;
@@ -164,7 +184,12 @@ impl Web {
 
     /// Load the demo.
     pub fn load_demo(&mut self) -> Status {
-        match demo::build(demo::SOURCE) {
+        self.load_source(demo::SOURCE)
+    }
+
+    /// Load a source text.
+    pub fn load_source(&mut self, source: &str) -> Status {
+        match demo::build(source) {
             Ok(rom) => {
                 self.rom[..rom.len()].copy_from_slice(&rom);
                 self.load(rom.len())
@@ -173,12 +198,12 @@ impl Web {
         }
     }
 
-    /// Button bits: right, left, up, down, A, B, select, start.
+    /// Button bits.
     pub fn set_buttons(&mut self, mask: u8) {
         self.buttons = mask;
     }
 
-    /// Run frames, capped at the speed limit.
+    /// Run frames.
     pub fn frames(&mut self, n: u32) -> Status {
         let buttons = self.buttons;
         let Some(r) = self.running.as_mut() else {
@@ -191,23 +216,19 @@ impl Web {
         Status::Ok
     }
 
-    /// Go back by saved steps.
+    /// Rewind steps.
     pub fn rewind(&mut self, steps: usize) -> Status {
         let Some(r) = self.running.as_mut() else {
             return Status::NoMachine;
         };
-        let result = r.rewind.rewind(&mut r.cpu, &mut r.bus, steps);
-        match result {
-            Ok(true) => {
-                self.refresh();
-                Status::Ok
-            }
-            Ok(false) => Status::NoRewind,
-            Err(_) => Status::BadSnapshot,
+        if let Ok(true) = r.rewind.rewind(&mut r.cpu, &mut r.bus, steps) {
+            self.refresh();
+            return Status::Ok;
         }
+        Status::NoRewind
     }
 
-    /// Finished frames, 0 when idle.
+    /// Frame count.
     pub fn frame_count(&self) -> u64 {
         self.running.as_ref().map_or(0, |r| r.bus.ppu.frames())
     }
@@ -242,8 +263,13 @@ impl Web {
         self.regs[10] = r.cpu.ime as u32;
         self.regs[11] = r.cpu.halted as u32;
         self.regs[12] = r.cpu.locked as u32;
-        self.regs[13] = r.bus.ppu.frames() as u32;
+        self.regs[13] = frame_slot(r.bus.ppu.frames());
     }
+}
+
+/// Low 32 bits.
+pub fn frame_slot(frames: u64) -> u32 {
+    (frames & 0xFFFF_FFFF) as u32
 }
 
 fn put(out: &mut [u8], at: usize, rgb: [u8; 3]) {
@@ -256,7 +282,8 @@ fn put(out: &mut [u8], at: usize, rgb: [u8; 3]) {
 fn draw_screen(bus: &SysBus, out: &mut [u8]) {
     let color = bus.ppu.framebuffer_rgb();
     let shades = bus.ppu.framebuffer();
-    for i in 0..WIDTH * HEIGHT {
+    let pixels = (WIDTH * HEIGHT).min(shades.len()).min(out.len() / 4);
+    for i in 0..pixels {
         let rgb = if bus.cgb.enabled && color.len() >= (i + 1) * 3 {
             [color[i * 3], color[i * 3 + 1], color[i * 3 + 2]]
         } else {
@@ -281,5 +308,41 @@ fn draw_tiles(bus: &SysBus, out: &mut [u8]) {
                 put(out, (y * TILE_W + x) * 4, SHADES[shade as usize]);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn core_buffer_matches_screen_size() {
+        let bus = SysBus::new();
+        assert_eq!(bus.ppu.framebuffer().len(), WIDTH * HEIGHT);
+    }
+
+    #[test]
+    fn short_output_buffer_is_safe() {
+        let bus = SysBus::new();
+        let mut out = vec![0u8; 40];
+        draw_screen(&bus, &mut out);
+        assert!(out.chunks(4).all(|p| p[3] == 255));
+    }
+
+    #[test]
+    fn frame_slot_wraps_at_32_bits() {
+        assert_eq!(frame_slot(5), 5);
+        assert_eq!(frame_slot(u32::MAX as u64), u32::MAX);
+        assert_eq!(frame_slot(u32::MAX as u64 + 1), 0);
+        assert_eq!(frame_slot(u32::MAX as u64 + 8), 7);
+    }
+
+    #[test]
+    fn refused_save_length_is_a_cart_status() {
+        let e = CartError::SaveLength {
+            expected: 1,
+            found: 2,
+        };
+        assert_eq!(Status::from(e), Status::Cart);
     }
 }

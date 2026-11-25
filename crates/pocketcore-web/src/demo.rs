@@ -1,7 +1,7 @@
 //! Demo ROM builder.
 use std::fmt;
 
-/// Demo source text.
+/// Demo source.
 pub const SOURCE: &str = include_str!("../../../demo/demo.txt");
 /// ROM size.
 pub const ROM_LEN: usize = 0x8000;
@@ -9,9 +9,9 @@ pub const ROM_LEN: usize = 0x8000;
 /// Build error.
 #[derive(Debug, PartialEq, Eq)]
 pub enum DemoError {
-    /// Bad token, line.
+    /// Bad token.
     BadToken(usize),
-    /// Past the end, line.
+    /// Past end.
     OutOfRange(usize),
 }
 
@@ -26,7 +26,7 @@ impl fmt::Display for DemoError {
 
 impl std::error::Error for DemoError {}
 
-/// Build a ROM from source text.
+/// Build ROM.
 pub fn build(source: &str) -> Result<Vec<u8>, DemoError> {
     let mut rom = vec![0u8; ROM_LEN];
     let mut pos = 0usize;

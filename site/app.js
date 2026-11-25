@@ -10,6 +10,7 @@ const HEIGHT = 144;
 const TILE_W = 128;
 const TILE_H = 192;
 const REG_COUNT = 14;
+const MAX_CATCHUP = 4;
 
 const MESSAGES = {
   1: "The file is too short to be a ROM.",
@@ -21,9 +22,8 @@ const MESSAGES = {
   7: "The file is too large.",
   8: "Nothing is loaded yet.",
   9: "The rewind buffer is empty.",
-  10: "A saved state was refused.",
-  11: "The cartridge could not be read.",
-  12: "The demo source is broken.",
+  10: "The cartridge could not be read.",
+  11: "The demo source is broken.",
 };
 
 const KEYS = {
@@ -47,7 +47,10 @@ const fastBtn = document.getElementById("fast");
 const demoBtn = document.getElementById("demo");
 
 let core = null;
+let coreError = "";
 let loaded = false;
+let broken = false;
+let loading = false;
 let paused = false;
 let rewinding = false;
 let fast = false;
@@ -61,6 +64,16 @@ const regCells = [];
 
 function setStatus(text) {
   statusBox.textContent = text;
+}
+
+function stop(e) {
+  broken = true;
+  loaded = false;
+  setStatus("The core stopped: " + (e && e.message ? e.message : e) + ". Reload the page.");
+}
+
+function noCore() {
+  setStatus(coreError || "The core is not loaded yet.");
 }
 
 function failText(code) {
@@ -111,7 +124,12 @@ function drawFrameTime() {
 }
 
 function sendButtons() {
-  if (core) core.pc_buttons(keyMask | pointerMask);
+  if (!core || broken) return;
+  try {
+    core.pc_buttons(keyMask | pointerMask);
+  } catch (e) {
+    stop(e);
+  }
 }
 
 function setToggle(button, on) {
@@ -152,21 +170,33 @@ function advance() {
   drawScreen();
 }
 
-function tick(now) {
-  requestAnimationFrame(tick);
-  if (!loaded) return;
-  owed += Math.min(now - lastTime, 250);
-  lastTime = now;
-  while (owed >= FRAME_MS) {
-    owed -= FRAME_MS;
-    advance();
-    ticks++;
-    if (ticks % 6 === 0) {
-      drawRegs();
-      drawTiles();
-      drawFrameTime();
-    }
+function step() {
+  advance();
+  ticks++;
+  if (ticks % 6 === 0) {
+    drawRegs();
+    drawTiles();
+    drawFrameTime();
   }
+}
+
+function tick(now) {
+  if (broken) return;
+  requestAnimationFrame(tick);
+  const gap = now - lastTime;
+  lastTime = now;
+  if (!loaded) return;
+  owed += Math.min(gap, 250);
+  try {
+    for (let n = 0; n < MAX_CATCHUP && owed >= FRAME_MS; n++) {
+      owed -= FRAME_MS;
+      step();
+    }
+  } catch (e) {
+    stop(e);
+    return;
+  }
+  if (owed >= FRAME_MS) owed = 0;
 }
 
 function started(text) {
@@ -182,17 +212,46 @@ function started(text) {
 }
 
 function loadDemo() {
-  if (!core) return;
-  const code = core.pc_load_demo();
-  if (code !== 0) {
-    setStatus(failText(code));
+  if (!core) {
+    noCore();
     return;
   }
-  started("Demo program is running.");
+  if (broken || loading) return;
+  try {
+    const code = core.pc_load_demo();
+    if (code !== 0) {
+      setStatus(failText(code));
+      return;
+    }
+    started("Demo program is running.");
+  } catch (e) {
+    stop(e);
+  }
 }
 
 async function loadFile(file) {
-  if (!core) return;
+  if (!core) {
+    noCore();
+    fileInput.value = "";
+    return;
+  }
+  if (broken) return;
+  if (loading) {
+    setStatus("Another file is still loading.");
+    return;
+  }
+  loading = true;
+  try {
+    await readFile(file);
+  } catch (e) {
+    stop(e);
+  } finally {
+    loading = false;
+    fileInput.value = "";
+  }
+}
+
+async function readFile(file) {
   if (file.size > core.pc_rom_cap()) {
     setStatus("The file is larger than " + core.pc_rom_cap() + " bytes.");
     return;
@@ -307,12 +366,14 @@ async function loadCore() {
     loadDemo();
   } catch (e) {
     const why = e.name === "AbortError" ? "it took longer than " + FETCH_TIMEOUT_MS / 1000 + " seconds" : e.message;
-    setStatus("The core could not be loaded: " + why + ".");
+    coreError = "The core could not be loaded: " + why + ".";
+    setStatus(coreError);
   } finally {
     clearTimeout(timer);
   }
 }
 
+setStatus("Loading the core.");
 buildRegs();
 wirePad();
 wireKeys();

@@ -11,7 +11,7 @@ A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a boun
 - Commercial use needs a paid license, see LICENSE.
 
 ## Stack choice
-Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI, a web build and a Mac app. Swift core was not chosen: macOS CI runners cost more minutes than Linux runners. A small first spike ran a hand-written program headless to confirm the plan; the real CPU base replaced it.
+Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI and a web build; a Mac app is planned. Swift core was not chosen: macOS CI runners cost more minutes than Linux runners. A small first spike ran a hand-written program headless to confirm the plan; the real CPU base replaced it.
 
 ## MVP scope (in this order)
 1. Headless core crate `pocketcore-core`: SM83 CPU (all 245 base and 256 CB opcodes, interrupts, HALT, the HALT bug, EI delay), memory bus with OAM DMA, timers (DIV, TIMA, falling-edge behavior), joypad, serial stub, post-boot register state set directly (no boot ROM, no logo bitmap).
@@ -19,7 +19,7 @@ Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no th
 3. PPU (DMG): modes 0 to 3, line timing, background, window, sprites with the 10 per line limit, STAT interrupts, framebuffer of 160x144 shade indices.
 4. APU: four channels, frame sequencer, sample buffer out (no audio device in core).
 5. CGB: double speed, VRAM and WRAM banking, color palettes, HDMA, BG attributes, sprite priority.
-6. Thin frontends: `pocketcore-cli` (headless runner, test ROM reporter, benchmark) and one of web (wasm canvas) or desktop (small native window with audio). Web first, since the demo runs in any browser and CI can check it. The Mac app is v0.2.
+6. Thin frontends: `pocketcore-cli` (headless runner, test ROM reporter, benchmark) and the web demo (`pocketcore-web` and `site/`, a wasm canvas) are built. A desktop frontend (small native window with audio) is planned as the Mac app in v0.2. Web came first, since the demo runs in any browser and `scripts/web_check.mjs` can check it.
 7. Extras after the core passes its suites: save states, rewind and fast forward are built as library calls (ADR 18); the web demo has a debugger view with registers, a tile viewer and frame time (ADR 19); a disassembly panel and a memory view are planned.
 
 ## Non-goals
@@ -29,8 +29,8 @@ No boot ROM, no Nintendo logo data, no commercial ROMs anywhere (repo, CI, demo,
 - Timing model: (a) step CPU, then catch up other units by the cycles used; (b) tick every component each M-cycle from the bus on each memory access. Chosen (b): the bus advances timers, PPU and DMA at each access, which is what mem_timing and the Mooneye tests need. Cost is speed, measured in the benchmark.
 - PPU: (a) scanline renderer; (b) dot-stepped state machine with a pixel FIFO. Start with (a) timed by dots, and move to (b) only if cgb-acid2 or Mooneye PPU tests need it. ADR records the result.
 - Opcode dispatch: match on opcode with small inlined helpers, versus table of function pointers, versus generated code. Chosen for now: match. A later PR measures it against a function table, and the result goes in a new ADR.
-- Errors: typed `Result` for cartridge parsing and save loading; the CPU never panics on any byte input (property test).
-- API: `GameBoy::new(rom: &[u8]) -> Result<GameBoy, CartError>`, `step_frame()` and `set_buttons()` are planned; the `GameBoy` type is not built. Built: `framebuffer()` and `apu.drain_samples()` on `SysBus`, `save_ram()`, `snapshot(&Cpu, &SysBus)`, `restore(&mut Cpu, &mut SysBus, &[u8])`, `run_frames`, `fast_forward` and `RewindBuffer` (ADR 18). Public items are documented and `#![deny(missing_docs)]`.
+- Errors: typed `Result` for cartridge parsing and save loading; a property test runs random memory images through the CPU and the web crate has its own no-panic tests (see ADR 19); neither is a proof for every input.
+- API: `GameBoy::new(rom: &[u8]) -> Result<GameBoy, CartError>`, `step_frame()` and `set_buttons()` are planned; the `GameBoy` type is not built, and the web crate wraps the core in its own `Web` struct (ADR 19). Built: `framebuffer()` and `apu.drain_samples()` on `SysBus`, `save_ram()`, `snapshot(&Cpu, &SysBus)`, `restore(&mut Cpu, &mut SysBus, &[u8])`, `run_frames`, `fast_forward` and `RewindBuffer` (ADR 18). Public items are documented and `#![deny(missing_docs)]`.
 
 ## Complexity
 Per M-cycle cost is O(1) for CPU, bus, timers and DMA, O(1) amortized for PPU dot work, O(1) per audio sample. A frame is 70,224 dots (17,556 M-cycles). Rewind stores one snapshot per N frames in a ring buffer, memory O(B x S) for B buffered snapshots of size S. S is 121,713 bytes for a DMG machine with no cartridge (`docs/benchmark.md`); there is no delta compression. Snapshot and restore are O(S).
@@ -49,10 +49,10 @@ Policy: no ROM, boot ROM or test ROM bytes are committed. No test ROM is bundled
 - Hand-assembled mini ROMs built in test code (a few bytes in a Rust array, not a file) for end-to-end checks such as a loop that writes a tile and expects a framebuffer hash.
 - Local-only suite runner: `scripts/run_suites.sh /path/to/your/test-roms` runs the Blargg and Mooneye ROMs the user supplies, using the serial output or the Mooneye register signature, and prints a pass table in `docs/results.md` format. The acid2 ROMs need a picture comparison and are planned. A missing folder returns the file exit code; `--skip-missing` skips with exit 0. CI does not run it. Pinned file hashes in `scripts/suites.sha256` are planned to let anyone confirm they have the same ROMs; the file has no hashes yet, and the hash list is planned to contain no ROM data.
 - Regression: golden framebuffer and audio hashes for the mini ROMs are planned; every fixed bug adds a case. A cargo-fuzz target for cartridge parse exists and is run locally. A CPU step target and a short CI run are planned.
-- CI runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` and `cargo bench -p pocketcore-cli --no-run`. `cargo doc` with warnings denied is run locally. The wasm build runs in CI for public repositories only. `cargo doc` in CI, cargo-deny for licenses and the browser check in CI are planned; the browser check runs locally (`scripts/web_check.mjs`).
+- CI runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` and `cargo bench -p pocketcore-cli --no-run`. `cargo doc` with warnings denied is run locally. The wasm build runs in CI on the public runner, and on the private self-hosted runner only when `WASM_TOOLCHAIN_BIN` is set there. `cargo doc` in CI, cargo-deny for licenses and the browser check in CI are planned; the browser check runs locally (`scripts/web_check.mjs`).
 
 ## Demo plan
-Static page in `site/`, wasm build of the core with a canvas, keyboard and touch controls. It has no ROM: it ships a tiny hand-assembled homebrew-style program written for this repo (a few hundred bytes, source in `demo/`, all rights reserved, bytes built from text by a function in the web crate) showing sprites, scrolling and a palette cycle (a tone is planned). A "load your ROM" button reads a file the user picks; it never leaves the browser (CSP limits connections to the Pages origin). Panels: registers, tile viewer and frame time are built; disassembly is planned. Banner: "Demo program is original. Load only ROMs you own." Design tokens shared with other demos, labels on every control, keyboard operable, works on a phone. `tools/browser-check` must print RESULT: PASS at desktop and phone sizes. Two PNG screenshots of the demo program under docs/screenshots, cleaned with png_meta.py.
+Static page in `site/`, wasm build of the core with a canvas, keyboard and touch controls. It has no ROM: it ships a tiny hand-assembled homebrew-style program written for this repo (under 0x300 bytes, source in `demo/`, all rights reserved, bytes built from text by a function in the web crate) showing sprites, scrolling and a palette cycle (a tone is planned). A file picker reads a file the user picks; it never leaves the browser (the page has a CSP that limits connections to its own origin, and the browser check reads it). Panels: registers, tile viewer and frame time are built; disassembly is planned. Banner: "Demo program is original. Load only ROMs you own." Labels on every control, keyboard operable, works on a phone. `scripts/web_check.mjs` prints RESULT: PASS at desktop and phone sizes. Two PNG screenshots of the demo program are under docs/screenshots, cleaned with png_meta.py.
 
 ## PR split (one feature each, under about 800 lines)
 0. Scaffold: Cargo workspace, LICENSE, README stub, CI, spec, design doc, ADRs 1 to 3, spike running a hand-written program headless.
@@ -78,10 +78,10 @@ Static page in `site/`, wasm build of the core with a canvas, keyboard and touch
 4. Scanline PPU timed by dots first; FIFO only if tests demand it.
 5. Match-based opcode dispatch, benchmarked against a function table.
 6. ROM-free repo: hand-written vectors and mini ROMs; suites run from a user folder with pinned hashes.
-7. Typed errors for input, no panics on any input.
+7. Typed errors for input; random-input tests look for panics, they do not rule them out.
 8. Deterministic core: no clock, no randomness, no threads inside it.
 9. Snapshot format versioned and little-endian, plain bytes, no serde dependency in core (repo ADR 18).
-10. Web frontend first; native Mac app deferred.
+10. Web frontend first (repo ADR 19); native Mac app deferred.
 
 ## License
 All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of prompts/LICENSE_TEMPLATE.txt with the creation year. Cargo metadata: `license = "LicenseRef-Proprietary"` (Cargo has no `license-files` key, and setting `license-file` as well makes cargo warn), `publish = false` until Mehmet decides on crates.io. README License section with the standard text and the LinkedIn link. No GPL or other copyleft code copied or linked; reference only public documentation (Pan Docs and similar) and note it in THIRD_PARTY_NOTICES.md with each dependency's own license. cargo-deny is planned to block copyleft dependencies. Outside code contributions are not accepted; bug reports by issue are fine.
