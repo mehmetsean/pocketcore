@@ -1,8 +1,9 @@
-//! Machine wrapper for the browser.
+//! Browser wrapper.
 #![forbid(unsafe_code)]
 use crate::demo;
 use pocketcore_core::{
-    CartError, Cartridge, Cpu, RewindBuffer, SysBus, FRAME_DOTS, HEIGHT, MAX_SPEED, WIDTH,
+    CartError, Cartridge, Cpu, RewindBuffer, SnapshotError, SysBus, FRAME_DOTS, HEIGHT, MAX_SPEED,
+    WIDTH,
 };
 
 /// Max ROM.
@@ -37,9 +38,9 @@ pub enum Status {
     TooShort = 1,
     /// Header checksum.
     BadChecksum = 2,
-    /// ROM size code.
+    /// ROM code.
     BadRomSize = 3,
-    /// RAM size code.
+    /// RAM code.
     BadRamSize = 4,
     /// Length mismatch.
     RomLength = 5,
@@ -51,10 +52,12 @@ pub enum Status {
     NoMachine = 8,
     /// No rewind.
     NoRewind = 9,
-    /// Other cartridge error.
+    /// Cart error.
     Cart = 10,
     /// Bad demo.
     BadDemo = 11,
+    /// Bad snapshot.
+    BadSnapshot = 12,
 }
 
 impl From<CartError> for Status {
@@ -135,7 +138,7 @@ impl Web {
         &self.rom
     }
 
-    /// ROM input, writable.
+    /// ROM mutable.
     pub fn rom_mut(&mut self) -> &mut [u8] {
         &mut self.rom
     }
@@ -182,12 +185,12 @@ impl Web {
         Status::Ok
     }
 
-    /// Load the demo.
+    /// Load demo.
     pub fn load_demo(&mut self) -> Status {
         self.load_source(demo::SOURCE)
     }
 
-    /// Load a source text.
+    /// Load source.
     pub fn load_source(&mut self, source: &str) -> Status {
         match demo::build(source) {
             Ok(rom) => {
@@ -221,11 +224,11 @@ impl Web {
         let Some(r) = self.running.as_mut() else {
             return Status::NoMachine;
         };
-        if let Ok(true) = r.rewind.rewind(&mut r.cpu, &mut r.bus, steps) {
+        let status = rewind_status(r.rewind.rewind(&mut r.cpu, &mut r.bus, steps));
+        if status == Status::Ok {
             self.refresh();
-            return Status::Ok;
         }
-        Status::NoRewind
+        status
     }
 
     /// Frame count.
@@ -238,7 +241,7 @@ impl Web {
         self.running.as_ref().map_or(0, |r| r.rewind.len())
     }
 
-    /// Read a byte without side effects.
+    /// Peek byte.
     pub fn peek(&self, addr: u16) -> Option<u8> {
         let r = self.running.as_ref()?;
         match addr {
@@ -267,7 +270,16 @@ impl Web {
     }
 }
 
-/// Low 32 bits.
+/// Rewind result.
+pub fn rewind_status(result: Result<bool, SnapshotError>) -> Status {
+    match result {
+        Ok(true) => Status::Ok,
+        Ok(false) => Status::NoRewind,
+        Err(_) => Status::BadSnapshot,
+    }
+}
+
+/// Low bits.
 pub fn frame_slot(frames: u64) -> u32 {
     (frames & 0xFFFF_FFFF) as u32
 }
@@ -327,6 +339,16 @@ mod tests {
         let mut out = vec![0u8; 40];
         draw_screen(&bus, &mut out);
         assert!(out.chunks(4).all(|p| p[3] == 255));
+    }
+
+    #[test]
+    fn rewind_results_map_to_statuses() {
+        assert_eq!(rewind_status(Ok(true)), Status::Ok);
+        assert_eq!(rewind_status(Ok(false)), Status::NoRewind);
+        assert_eq!(
+            rewind_status(Err(SnapshotError::BadMagic)),
+            Status::BadSnapshot
+        );
     }
 
     #[test]

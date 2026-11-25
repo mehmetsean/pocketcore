@@ -24,6 +24,7 @@ const MESSAGES = {
   9: "The rewind buffer is empty.",
   10: "The cartridge could not be read.",
   11: "The demo source is broken.",
+  12: "A saved state was refused.",
 };
 
 const KEYS = {

@@ -325,11 +325,20 @@ async function checkSize(browser, size, origin, problems) {
   await page.setInputFiles("#rom", { name: "big.gb", mimeType: "application/octet-stream", buffer: bytes(8 * 1024 * 1024 + 1) });
   await page.waitForFunction(() => document.getElementById("status").textContent === "The file is larger than 8388608 bytes.");
   if ((await page.inputValue("#rom")) !== "") fail("the file input was not cleared after a large file");
-  await Promise.all([
-    page.setInputFiles("#rom", { name: "one.gb", mimeType: "application/octet-stream", buffer: romWithHeader() }),
-    page.setInputFiles("#rom", { name: "two.gb", mimeType: "application/octet-stream", buffer: romWithHeader() }),
-  ]);
-  await page.waitForFunction(() => /^(Loaded|Another file is still loading)/.test(document.getElementById("status").textContent));
+  await page.evaluate(() => {
+    const original = File.prototype.arrayBuffer;
+    window.restoreRead = () => { File.prototype.arrayBuffer = original; };
+    File.prototype.arrayBuffer = function () {
+      return new Promise((resolve) => { window.releaseRead = () => resolve(original.call(this)); });
+    };
+  });
+  await page.setInputFiles("#rom", { name: "one.gb", mimeType: "application/octet-stream", buffer: romWithHeader() });
+  await page.setInputFiles("#rom", { name: "two.gb", mimeType: "application/octet-stream", buffer: romWithHeader() });
+  await page.waitForFunction(() => document.getElementById("status").textContent === "Another file is still loading.", null, { timeout: 5000 })
+    .catch(() => fail("a second file during a slow read was not refused"));
+  await page.evaluate(() => { window.restoreRead(); window.releaseRead(); });
+  await page.waitForFunction(() => document.getElementById("status").textContent.startsWith("Loaded one.gb"), null, { timeout: 5000 })
+    .catch(() => fail("the first file did not finish loading"));
   await page.setInputFiles("#rom", { name: longName, mimeType: "application/octet-stream", buffer: romWithHeader() });
   await page.waitForFunction(() => document.getElementById("status").textContent.startsWith("Loaded"));
   await waitFrames(page, 3);
@@ -376,6 +385,25 @@ async function failureCase(browser, size, origin, problems, name, setup, expect)
   console.log(`  case ${name}: done`);
 }
 
+async function slowLoad(browser, size, origin, problems) {
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height } });
+  const page = await context.newPage();
+  await page.route("**/pocketcore.wasm", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    await route.continue();
+  });
+  await page.goto(origin + "/");
+  await page.waitForFunction(() => document.getElementById("status").textContent === "Demo program is running.", null, { timeout: 15000 });
+  await page.waitForTimeout(100);
+  const count = await frames(page);
+  console.log(`  slow load: ${count} frames 100 ms after start`);
+  if (count > 12) {
+    problems.push(`${size.name}: slow load: ${count} frames in the first 100 ms, expected at most 12`);
+    console.log("  FAIL slow load burst");
+  }
+  await context.close();
+}
+
 async function failureCases(browser, size, origin, problems) {
   console.log(`== ${size.name} failure cases`);
   const wasmUrl = "**/pocketcore.wasm";
@@ -393,6 +421,7 @@ async function failureCases(browser, size, origin, problems) {
     await page.goto(origin + "/", { waitUntil: "domcontentloaded" });
     await page.clock.fastForward(11000);
   }, "The core could not be loaded: it took longer than 10 seconds");
+  await slowLoad(browser, size, origin, problems);
   for (const where of ["frames", "rewind"]) {
     await failureCase(browser, size, origin, problems, `trap in ${where}`, async (page) => {
       await page.route(wasmUrl, (route) => route.fulfill({ status: 200, contentType: "application/wasm", body: trapModule(where) }));

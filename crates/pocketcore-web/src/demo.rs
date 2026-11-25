@@ -1,4 +1,4 @@
-//! Demo ROM builder.
+//! Demo builder.
 use std::fmt;
 
 /// Demo source.
