@@ -1,6 +1,6 @@
 # pocketcore
 
-A from-scratch emulator core for the 1989 DMG handheld and its CGB successor, written in Rust. Status: early development, no release yet (manifest version 0.0.1). CGB mode (see [Honest limits](#honest-limits)) has double speed, VRAM and WRAM banking, color palettes and BG attributes (ADR 16), HDMA and CGB sprite rules (ADR 17). The CPU, interrupts, timers, PPU timing and DMG drawing (background, window, sprites) exist; a cartridge module covers header parse, ROM only, MBC1, MBC3 with a clock, MBC5 and battery RAM as plain bytes. A command line runner (`pocketcore-cli`) runs one ROM headless or a folder of test ROMs, and a benchmark compares the core with a naive baseline. The APU has four channels, a frame sequencer and a sample buffer; the core has no audio device and the CLI does not play sound. The core can snapshot and restore the whole machine as versioned little-endian bytes, keep a rewind ring buffer and run frames at a speed multiplier (ADR 18); the CLI does not use them yet.
+A from-scratch emulator core for the 1989 DMG handheld and its CGB successor, written in Rust. Status: early development, no release yet (manifest version 0.0.1). CGB mode (see [Honest limits](#honest-limits)) has double speed, VRAM and WRAM banking, color palettes and BG attributes (ADR 16), HDMA and CGB sprite rules (ADR 17). The CPU, interrupts, timers, PPU timing and DMG drawing (background, window, sprites) exist; a cartridge module covers header parse, ROM only, MBC1, MBC3 with a clock, MBC5 and battery RAM as plain bytes. A command line runner (`pocketcore-cli`) runs one ROM headless or a folder of test ROMs, and a benchmark compares the core with a naive baseline. The APU has four channels, a frame sequencer and a sample buffer; the core has no audio device and the CLI does not play sound. The core can snapshot and restore the whole machine as versioned little-endian bytes, keep a rewind ring buffer and run frames at a speed multiplier (ADR 18); the CLI does not use them yet. A static web demo in `site/` runs the core as WebAssembly with an original demo program (see [Web demo](#web-demo)).
 
 ## Why
 Public test ROMs give a pass or fail that anyone can run. That makes an emulator a good way to show timing, memory map and test discipline. Other free emulators already exist for players, so this project aims to be readable, typed, tested without ROMs in the repo, and measured. Plan: `docs/spec.md`.
@@ -14,9 +14,11 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 cargo bench -p pocketcore-cli --bench core
 shellcheck scripts/*.sh
 (cd fuzz && cargo check)
+WASM_TOOLCHAIN_BIN=/path/to/rust/bin bash scripts/build_web.sh
+BROWSER_CHECK_DIR=/path/to/folder/with/playwright node scripts/web_check.mjs
 ```
 
-Run these commands before a push. Locally the full list above is run. CI runs fmt, clippy and test, and only builds the bench (`cargo bench --no-run`); its job is gated to public repositories.
+Run these commands before a push. Locally the full list above is run, including the two web lines (the second one needs `BROWSER_CHECK_DIR` set to a folder where `playwright` and `@axe-core/playwright` are installed). CI runs fmt, clippy and test, builds the bench (`cargo bench --no-run`) and, for public repositories only, the wasm build (`scripts/build_web.sh`); its job is gated to public repositories. The browser check does not run in CI.
 
 ## Command line
 ```
@@ -33,12 +35,23 @@ The cartridge fuzz target needs nightly Rust and cargo-fuzz: `cargo fuzz run car
 
 `crates/pocketcore-core/tests/vectors.rs` holds hand-written instruction vectors (start state, bytes, expected registers, memory writes, cycles). `tests/program.rs` runs a 9 byte program.
 
+## Web demo
+`site/` is a static page: `index.html`, `app.js`, `style.css` and `pocketcore.wasm`, which is built by `scripts/build_web.sh` and not committed. It needs the `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`, or put a toolchain that has it first on PATH with `WASM_TOOLCHAIN_BIN`). To try it, run the build script and serve the folder with any static server, for example `python3 -m http.server -d site`.
+
+The page starts an original demo program from `demo/demo.txt` (hex bytes with notes; `crates/pocketcore-web/src/demo.rs` turns it into a ROM). It scrolls a background, moves two sprites, rotates the palette, and the second sprite follows the d-pad. The file picker loads a ROM you own; the file is read in the browser and never sent anywhere. Controls: pause, rewind and fast forward toggles, on-screen buttons, and keys while the screen has focus (arrow keys, Z, X, C, V). Panels: registers, tile viewer and frame time.
+
+How to check it: `cargo test -p pocketcore-web` builds the demo ROM, runs 40 frames and compares pixels worked out by hand and a hash pin. `node scripts/web_check.mjs` (with `BROWSER_CHECK_DIR`, see above) starts a local server and drives the page at 1366x900 and 390x844: axe accessibility rules, horizontal overflow, a Tab loop over every control, Enter and Space on each button, pause and fast forward, a long file name, and a record of every request through the whole flow (all must be GET requests to the local server). It prints `RESULT: PASS` when all hold. The page has a Content-Security-Policy meta tag that limits connections to its own origin; the check reads it.
+
+Web limits: the core has no joypad register, so the web crate rewrites address 0xFF00 after every instruction (ADR 19); there is no joypad interrupt. There is no audio output and the demo program makes no sound. There is no disassembly panel and no memory view. Cartridge RAM is not saved and the MBC3 clock gets no time. The tile viewer shows VRAM bank 0 shaded with BGP. Rewind keeps one snapshot every 6 frames and 60 snapshots, so one rewind step goes back 6 frames. A ROM is at most 8 MiB. The screen colors are four fixed shades chosen for this page.
+
+![Demo page on a desktop screen](docs/screenshots/demo-desktop.png)
+
 ## Honest limits
 - Interrupt dispatch does not re-read IE and IF after the first push, so the rare cancel and redirect cases are missing. The HALT bug is a simple model: the byte after HALT is read twice.
 - STOP is a plain halt that wakes on any enabled interrupt. There is no joypad wake and no DIV reset. In CGB mode STOP with KEY1 armed switches speed at once and does not halt; the long pause of a real switch is not modeled.
 - The 11 unused opcodes lock the CPU (`Cpu::locked`) without an error.
 - The timer models the falling edge, the one cycle TIMA reload delay and a TIMA write that cancels the reload, and the reload cycle that ignores TIMA writes. Other edge cases are not modeled.
-- `SysBus` is flat memory plus timer, PPU timing, the APU, IE and IF. OAM DMA exists. A cartridge is optional: without one, 0x0000 to 0x7FFF and 0xA000 to 0xBFFF are flat memory. There is no joypad yet.
+- `SysBus` is flat memory plus timer, PPU timing, the APU, IE and IF. OAM DMA exists. A cartridge is optional: without one, 0x0000 to 0x7FFF and 0xA000 to 0xBFFF are flat memory. There is no joypad register in the core; the web crate sets one (ADR 19).
 - Echo RAM at 0xE000 to 0xFDFF is not mirrored to banked WRAM in CGB mode.
 - The PPU draws each line once, when mode 3 ends, from the register values at that dot. Mid-line register writes, sprite fetch penalties and the WX 0 to 6 glitches are not modeled, and mode 3 is fixed at 172 dots. The sprite drawing is the sprite half of spec item 7; one mini-ROM golden hash covers a CGB sprite scene, which is one picture row of two sprites, built by hand and recomputed by `scripts/cgb_sprite_hash.py`. Sprite rules are checked by hand-made vectors only, not by a public test ROM. CGB mode (header byte 0x143 is 0x80 or 0xC0) draws RGB color with BG map attributes and palettes, with HDMA and the CGB sprite rules (ADR 17), but CGB post-boot register values (A is not set to 0x11) are not built yet and the CPU stall of an HBlank block is not modeled, and the CLI hash covers the RGB buffer in CGB mode and the shade buffer otherwise. Only header values 0x80 and 0xC0 select CGB mode, a simplification. Post-boot A is not 0x11, so a CGB-only cartridge may take its DMG path in its own init code. Palette RAM and VRAM access limits in mode 3 are not modeled and not tested. The first line after LCD on and the STAT quirks at line 144 are simplified.
 - It does not pass every public timing test, and it has not been compared with other free emulators for accuracy yet. `docs/results.md` has an empty table because no test ROM has been run yet.

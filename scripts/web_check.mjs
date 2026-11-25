@@ -77,9 +77,13 @@ async function checkSize(browser, size, origin, problems) {
   const page = await context.newPage();
   const errors = [];
   const urls = [];
+  const methods = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("request", (r) => urls.push(r.url()));
+  page.on("request", (r) => {
+    urls.push(r.url());
+    methods.push(r.method());
+  });
   const fail = (text) => {
     problems.push(`${size.name}: ${text}`);
     console.log(`  FAIL ${text}`);
@@ -182,6 +186,11 @@ async function checkSize(browser, size, origin, problems) {
   const foreign = foreignRequests(urls, origin);
   console.log(`  requests: ${urls.length}, to other hosts: ${foreign.length}`);
   if (urls.length === 0) fail("no requests recorded");
+  if (methods.some((m) => m !== "GET")) fail("a request is not a GET");
+  const csp = await page.getAttribute('meta[http-equiv="Content-Security-Policy"]', "content");
+  for (const part of ["default-src 'none'", "connect-src 'self'"]) {
+    if (!csp || !csp.includes(part)) fail(`CSP lacks ${part}`);
+  }
   for (const u of foreign) fail(`request to ${u}`);
   console.log(`  console errors: ${errors.length}`);
   for (const e of errors) fail(`console error ${e}`);

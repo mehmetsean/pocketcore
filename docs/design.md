@@ -12,9 +12,10 @@ Show low-level skill with a readable, typed, tested emulator core for DMG and CG
 See `docs/spec.md`: timing model, PPU model and opcode dispatch each list options. ADRs 1 to 3 record the first decisions.
 
 ## Chosen design
-Workspace with two crates:
+Workspace with three crates:
 - `pocketcore-core`: library, `#![deny(missing_docs)]`.
 - `pocketcore-cli`: `src/main.rs` is a thin wrapper; the logic is in the library part (`args`, `machine`, `suite`) so tests can call it. It uses only the standard library. Exit codes: 0 ok, 2 usage, 3 file, 4 bad ROM, 5 bad save.
+- `pocketcore-web`: browser build, plain `extern "C"` exports and fixed buffers (ADR 19). The page is in `site/`.
 
 The first commit contained a spike: a six opcode `Cpu` on a flat 64 KB memory, with a test that ran a 9 byte program. A later commit replaced it with the register based CPU described below.
 
@@ -119,3 +120,20 @@ Tests: `tests/snapshot.rs` and `rewind/tests.rs`. Complexity: O(S) for snapshot 
 
 ## Complexity
 Step is O(1) per instruction. Run is O(max steps).
+
+## Web demo
+Problem: show the core in a browser with no ROM in the repo, and let a visitor run their own ROM without uploading it.
+
+Constraints: no wasm-bindgen and no npm runtime packages, no external requests, keyboard operable, usable at phone width, no console names or logos.
+
+Options: see ADR 19 (plain exports against wasm-bindgen). Audio was left out of the first page: the core fills a sample buffer, but the page does not play it.
+
+Chosen design:
+- `crates/pocketcore-web/src/web.rs` owns the machine, the rewind buffer and four fixed buffers (ROM input, screen, tile sheet, registers). `lib.rs` has the exports.
+- `demo/demo.txt` is a hand-assembled original program of under 0x300 bytes: it copies five tiles to VRAM, fills the background map, places two sprites, scrolls the background by one pixel per frame, moves sprite 0 by one pixel per frame, rotates the background palette every 32 frames and moves sprite 1 with the d-pad. `demo.rs` turns the text into a 32 KiB ROM and sets the header checksum.
+- `site/index.html`, `app.js` and `style.css`: a 160x144 canvas scaled with CSS, run controls (pause, rewind, fast forward as toggle buttons with `aria-pressed`), a file picker that reads the file in the browser, an on-screen pad, keyboard keys while the screen has focus, and panels for registers, the tile viewer (384 tiles of VRAM bank 0, shaded with BGP) and frame time (the average of the last 60 timed runs, per frame). Every network wait (the wasm fetch) has a 10 second limit that ends in a visible message.
+- Complexity: one frame is O(dots) in the core plus O(23,040) for the RGBA copy and O(24,576) for the tile sheet.
+
+Tests: `crates/pocketcore-web/tests/demo.rs` and `never_panics.rs`; `scripts/web_check.mjs` (desktop and phone, axe, overflow, a Tab loop over every control, Enter and Space on every button, pause and fast forward effects, a long file name, all requests recorded through the whole flow).
+
+Known gaps: no disassembly panel and no memory view; no audio output; no joypad interrupt (ADR 19); cartridge RAM is not saved in the browser and the MBC3 clock gets no time; the tile viewer shows bank 0 only.
