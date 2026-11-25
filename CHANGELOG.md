@@ -8,4 +8,5 @@
 - MBC3 with a clock that the frontend feeds with the time, MBC5, clock bytes saved with battery RAM, a cargo-fuzz target for cartridge parse.
 - CGB mode flag, KEY1 speed switch with double speed for CPU and timer, VRAM and WRAM banks, BG and OBJ color palettes, BG map attributes (ADR 16).
 - HDMA (general and HBlank), CGB sprite order and priority tests, a CGB sprite mini-ROM hash (ADR 17).
+- Snapshot and restore of the whole machine, a rewind ring buffer, `run_frames` and `fast_forward`, snapshot timing in the benchmark (ADR 18). A failed rewind keeps its entry, the window line is checked on restore and stops at 255.
 - Headless CLI (run, suite), benchmark with a naive baseline, size and frame caps, atomic save writes, `--skip-missing`.

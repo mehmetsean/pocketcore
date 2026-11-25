@@ -114,3 +114,52 @@ proptest! {
         prop_assert_eq!(h.read(0xFF55), 0xFF);
     }
 }
+
+fn round(h: &Hdma) -> Hdma {
+    let mut w = Writer(Vec::new());
+    h.save(&mut w);
+    let mut out = Hdma::new();
+    assert_eq!(out.load(&mut Reader::new(&w.0)), Ok(()));
+    out
+}
+
+#[test]
+fn every_field_survives_a_round_trip() {
+    let h = Hdma {
+        src: 0xC120,
+        dst: 0x0230,
+        left: 0x23,
+        run: true,
+        hblank: true,
+    };
+    let b = round(&h);
+    assert_eq!((b.src, b.dst, b.left), (0xC120, 0x0230, 0x23));
+    assert!(b.run && b.hblank);
+    assert_eq!(Hdma::new().left, 0x7F);
+}
+
+#[test]
+fn a_restored_length_sets_the_blocks_left() {
+    let mut b = round(&Hdma {
+        src: 0xC120,
+        dst: 0x0230,
+        left: 0x23,
+        run: true,
+        hblank: true,
+    });
+    assert_eq!(b.read(0xFF55), 0x23);
+    let mut n = 0;
+    while b.take_block().is_some() {
+        n += 1;
+    }
+    assert_eq!(n, 0x24);
+}
+
+#[test]
+fn a_length_above_127_is_rejected() {
+    let mut w = Writer(Vec::new());
+    Hdma::new().save(&mut w);
+    w.0[4] = 0x80;
+    let e = Hdma::new().load(&mut Reader::new(&w.0));
+    assert_eq!(e, Err(crate::SnapshotError::Invalid("hdma length")));
+}

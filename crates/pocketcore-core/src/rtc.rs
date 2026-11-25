@@ -1,5 +1,6 @@
 //! MBC3 clock.
 
+use crate::snapshot::{Loaded, Reader, SnapshotError, Writer};
 /// Bytes added to a save.
 pub const RTC_BYTES: usize = 18;
 
@@ -124,6 +125,34 @@ impl Rtc {
         self.armed = false;
         self.synced = false;
         self.loaded = true;
+    }
+}
+
+impl Rtc {
+    pub(crate) fn save(&self, w: &mut Writer) {
+        w.u64(self.total);
+        w.u64(self.last);
+        w.u64(self.now);
+        w.bytes(&self.latched);
+        for f in [self.halt, self.carry, self.armed, self.synced, self.loaded] {
+            w.bool(f);
+        }
+    }
+
+    pub(crate) fn load(&mut self, r: &mut Reader) -> Loaded {
+        self.total = r.u64()?;
+        self.last = r.u64()?;
+        self.now = r.u64()?;
+        if self.total >= SPAN || self.last > MAX_TIME || self.now > MAX_TIME {
+            return Err(SnapshotError::Invalid("clock time"));
+        }
+        r.fill(&mut self.latched)?;
+        self.halt = r.bool()?;
+        self.carry = r.bool()?;
+        self.armed = r.bool()?;
+        self.synced = r.bool()?;
+        self.loaded = r.bool()?;
+        Ok(())
     }
 }
 
@@ -289,5 +318,29 @@ mod tests {
         rtc.write(0x08, 61);
         rtc.write(0x0A, 25);
         assert_eq!(latched_at(&mut rtc, 0)[..3], [1, 0, 1]);
+    }
+
+    #[test]
+    fn every_field_survives_a_round_trip() {
+        let a = Rtc {
+            total: 90_061,
+            halt: true,
+            carry: true,
+            last: BASE,
+            now: BASE + 5,
+            latched: [1, 2, 3, 4, 5],
+            armed: true,
+            synced: true,
+            loaded: true,
+        };
+        let mut w = Writer(Vec::new());
+        a.save(&mut w);
+        let mut b = Rtc::new();
+        assert_eq!(b.load(&mut Reader::new(&w.0)), Ok(()));
+        assert_eq!((b.total, b.last, b.now), (90_061, BASE, BASE + 5));
+        assert_eq!(b.latched, [1, 2, 3, 4, 5]);
+        assert!(b.halt && b.carry && b.armed && b.synced && b.loaded);
+        let fresh = Rtc::new();
+        assert!(!fresh.halt && !fresh.carry && !fresh.armed && !fresh.loaded);
     }
 }

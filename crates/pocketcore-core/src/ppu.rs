@@ -1,3 +1,4 @@
+use crate::snapshot::{Loaded, Reader, SnapshotError, Writer};
 /// Dots per line.
 pub const DOTS_PER_LINE: u32 = 456;
 /// Lines per frame.
@@ -155,7 +156,7 @@ impl Ppu {
             *out = (self.bgp >> (ids[x] * 2)) & 3;
         }
         if win_used {
-            self.win_line += 1;
+            self.win_line = self.win_line.saturating_add(1);
         }
     }
 
@@ -337,6 +338,61 @@ impl Ppu {
             _ => self.wx = v,
         }
         self.update_line()
+    }
+}
+
+impl Ppu {
+    pub(crate) fn save(&self, w: &mut Writer) {
+        w.bytes(&[self.lcdc, self.stat, self.scy, self.scx, self.ly, self.lyc]);
+        w.bytes(&[
+            self.bgp,
+            self.obp0,
+            self.obp1,
+            self.wy,
+            self.wx,
+            self.win_line,
+        ]);
+        w.u32(self.dot);
+        w.bool(self.line);
+        w.u64(self.frames);
+        w.bool(self.due);
+        w.bytes(&self.fb);
+        w.u32(self.rgb.len() as u32);
+        w.bytes(&self.rgb);
+    }
+
+    pub(crate) fn load(&mut self, r: &mut Reader) -> Loaded {
+        let mut b = [0u8; 12];
+        r.fill(&mut b)?;
+        if b[4] >= LINES {
+            return Err(SnapshotError::Invalid("ppu line"));
+        }
+        if b[11] as usize > HEIGHT {
+            return Err(SnapshotError::Invalid("window line"));
+        }
+        [self.lcdc, self.stat, self.scy, self.scx, self.ly, self.lyc] = b[..6].try_into().unwrap();
+        [
+            self.bgp,
+            self.obp0,
+            self.obp1,
+            self.wy,
+            self.wx,
+            self.win_line,
+        ] = b[6..].try_into().unwrap();
+        self.dot = r.u32()?;
+        if self.dot >= DOTS_PER_LINE {
+            return Err(SnapshotError::Invalid("ppu dot"));
+        }
+        self.line = r.bool()?;
+        self.frames = r.count("frame count")?;
+        self.due = r.bool()?;
+        r.fill(&mut self.fb)?;
+        let n = r.u32()? as usize;
+        if n != 0 && n != WIDTH * HEIGHT * 3 {
+            return Err(SnapshotError::Invalid("rgb length"));
+        }
+        self.rgb.resize(n, 0);
+        r.fill(&mut self.rgb)
     }
 }
 
@@ -704,5 +760,124 @@ mod tests {
             }
         }
         assert_eq!(due, HEIGHT);
+    }
+
+    fn round(p: &Ppu) -> Result<Ppu, SnapshotError> {
+        let mut w = Writer(Vec::new());
+        p.save(&mut w);
+        let mut out = Ppu::new();
+        out.load(&mut Reader::new(&w.0))?;
+        Ok(out)
+    }
+
+    fn mid_window() -> Ppu {
+        Ppu {
+            lcdc: 0xB1,
+            ly: 100,
+            win_line: 77,
+            due: true,
+            ..Ppu::new()
+        }
+    }
+
+    #[test]
+    fn every_register_and_both_buffers_survive_a_round_trip() {
+        let mut a = Ppu {
+            lcdc: 0xB1,
+            stat: 0x48,
+            scy: 0x13,
+            scx: 0x07,
+            ly: 100,
+            lyc: 0x30,
+            bgp: 0x1B,
+            obp0: 0xE1,
+            obp1: 0x4E,
+            wy: 16,
+            wx: 32,
+            dot: 300,
+            line: true,
+            frames: 12_345,
+            ..Ppu::new()
+        };
+        a.fb[7] = 3;
+        a.fb[WIDTH * HEIGHT - 1] = 2;
+        a.rgb = vec![9; WIDTH * HEIGHT * 3];
+        a.rgb[5] = 77;
+        let b = round(&a).unwrap();
+        let regs = [b.lcdc, b.stat, b.scy, b.scx, b.ly, b.lyc, b.bgp, b.obp0];
+        assert_eq!(regs, [0xB1, 0x48, 0x13, 0x07, 100, 0x30, 0x1B, 0xE1]);
+        assert_eq!((b.obp1, b.wy, b.wx, b.dot), (0x4E, 16, 32, 300));
+        assert!(b.line);
+        assert_eq!(b.frames, 12_345);
+        assert_eq!((b.fb[7], b.fb[WIDTH * HEIGHT - 1], b.fb[8]), (3, 2, 0));
+        assert_eq!((b.rgb.len(), b.rgb[5], b.rgb[6]), (69_120, 77, 9));
+        assert!(!Ppu::new().line);
+    }
+
+    #[test]
+    fn window_line_and_due_survive_a_round_trip() {
+        let mut b = round(&mid_window()).unwrap();
+        assert_eq!(b.win_line, 77);
+        assert!(b.take_line_due());
+        let fresh = Ppu::new();
+        assert_eq!(fresh.win_line, 0);
+        assert!(!fresh.due);
+    }
+
+    #[test]
+    fn a_restored_window_line_picks_the_window_row() {
+        let mut v = vram();
+        let mut rows = [(0u8, 0u8); 6];
+        rows[5] = (0xFF, 0xFF);
+        set_tile(&mut v, 0x10, &rows);
+        v[0x1800 + (77 / 8) * 32] = 1;
+        let mut p = round(&mid_window()).unwrap();
+        p.write(0xFF47, 0xE4);
+        p.write(0xFF4B, 7);
+        p.render_line(&v, &oam());
+        assert_eq!(p.framebuffer()[100 * WIDTH], 3);
+        assert_eq!(p.win_line, 78);
+        let mut fresh = Ppu {
+            win_line: 0,
+            ..mid_window()
+        };
+        fresh.write(0xFF47, 0xE4);
+        fresh.write(0xFF4B, 7);
+        fresh.render_line(&v, &oam());
+        assert_eq!(fresh.framebuffer()[100 * WIDTH], 0);
+    }
+
+    #[test]
+    fn a_window_line_above_the_screen_height_is_rejected() {
+        for bad in [145u8, 255] {
+            let p = Ppu {
+                win_line: bad,
+                ..mid_window()
+            };
+            let e = round(&p).err();
+            assert_eq!(e, Some(SnapshotError::Invalid("window line")), "{bad}");
+        }
+        for ly in [0u8, 5, 143, 153] {
+            let p = Ppu {
+                ly,
+                win_line: 144,
+                ..mid_window()
+            };
+            assert_eq!(round(&p).unwrap().win_line, 144, "{ly}");
+        }
+    }
+
+    #[test]
+    fn the_window_line_stops_at_255() {
+        let mut p = Ppu {
+            ly: 143,
+            win_line: 144,
+            ..mid_window()
+        };
+        p.render_line(&vram(), &oam());
+        assert_eq!(p.win_line, 145);
+        p.win_line = 255;
+        p.render_line(&vram(), &oam());
+        assert_eq!(p.win_line, 255);
     }
 }

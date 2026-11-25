@@ -1,5 +1,6 @@
 use crate::bus::Bus;
 use crate::regs::{Regs, FLAG_C, FLAG_H, FLAG_N, FLAG_Z};
+use crate::snapshot::{Loaded, Reader, Writer};
 
 /// SM83 CPU.
 #[derive(Clone, Debug, Default)]
@@ -554,5 +555,76 @@ impl Cpu {
             steps += 1;
         }
         steps
+    }
+}
+
+impl Cpu {
+    pub(crate) fn save(&self, w: &mut Writer) {
+        let r = &self.regs;
+        w.bytes(&[r.a, r.f, r.b, r.c, r.d, r.e, r.h, r.l]);
+        w.u16(r.sp);
+        w.u16(r.pc);
+        w.bool(self.ime);
+        w.bool(self.halted);
+        w.bool(self.locked);
+        w.u8(self.ei_delay);
+        w.bool(self.halt_bug);
+        w.u64(self.m_cycles);
+    }
+
+    pub(crate) fn load(&mut self, r: &mut Reader) -> Loaded {
+        let mut b = [0u8; 8];
+        r.fill(&mut b)?;
+        let regs = &mut self.regs;
+        [
+            regs.a, regs.f, regs.b, regs.c, regs.d, regs.e, regs.h, regs.l,
+        ] = b;
+        regs.sp = r.u16()?;
+        regs.pc = r.u16()?;
+        self.ime = r.bool()?;
+        self.halted = r.bool()?;
+        self.locked = r.bool()?;
+        self.ei_delay = r.u8_max(2, "ei delay")?;
+        self.halt_bug = r.bool()?;
+        self.m_cycles = r.count("cycle count")?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod snap_tests {
+    use super::*;
+
+    #[test]
+    fn every_field_survives_a_round_trip() {
+        let a = Cpu {
+            regs: Regs {
+                a: 1,
+                f: 0xB0,
+                b: 3,
+                c: 4,
+                d: 5,
+                e: 6,
+                h: 7,
+                l: 8,
+                sp: 0x9ABC,
+                pc: 0xDEF0,
+            },
+            ime: true,
+            halted: true,
+            locked: true,
+            ei_delay: 2,
+            halt_bug: true,
+            m_cycles: 0x0102_0304_0506,
+        };
+        let mut w = Writer(Vec::new());
+        a.save(&mut w);
+        let mut b = Cpu::new();
+        assert_eq!(b.load(&mut Reader::new(&w.0)), Ok(()));
+        assert_eq!(b.regs, a.regs);
+        assert!(b.ime && b.halted && b.locked && b.halt_bug);
+        assert_eq!((b.ei_delay, b.m_cycles), (2, 0x0102_0304_0506));
+        let fresh = Cpu::new();
+        assert!(!fresh.ime && !fresh.halt_bug && fresh.ei_delay == 0);
     }
 }

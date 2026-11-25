@@ -1,4 +1,5 @@
 use super::parts::{Envelope, Length};
+use crate::snapshot::{Loaded, Reader, Writer};
 
 const DIVISORS: [u32; 8] = [8, 16, 32, 48, 64, 80, 96, 112];
 
@@ -73,5 +74,28 @@ impl Noise {
         if self.len.clock() {
             self.on = false;
         }
+    }
+}
+
+impl Noise {
+    pub(super) fn save(&self, w: &mut Writer) {
+        w.bool(self.on);
+        w.bool(self.narrow);
+        w.bytes(&[self.shift, self.divisor]);
+        w.u16(self.lfsr);
+        w.u32(self.timer);
+        self.len.save(w);
+        self.env.save(w);
+    }
+
+    pub(super) fn load(&mut self, r: &mut Reader) -> Loaded {
+        self.on = r.bool()?;
+        self.narrow = r.bool()?;
+        self.shift = r.u8_max(15, "noise shift")?;
+        self.divisor = r.u8_max(7, "noise divisor")?;
+        self.lfsr = r.u16()?;
+        self.timer = r.u32()?;
+        self.len.load(r)?;
+        self.env.load(r)
     }
 }

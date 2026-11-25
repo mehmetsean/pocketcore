@@ -1,3 +1,4 @@
+use crate::snapshot::{Loaded, Reader, Writer};
 /// HDMA registers.
 #[derive(Clone, Debug)]
 pub struct Hdma {
@@ -79,6 +80,25 @@ impl Hdma {
             self.left -= 1;
         }
         Some(block)
+    }
+}
+
+impl Hdma {
+    pub(crate) fn save(&self, w: &mut Writer) {
+        w.u16(self.src);
+        w.u16(self.dst);
+        w.u8(self.left);
+        w.bool(self.run);
+        w.bool(self.hblank);
+    }
+
+    pub(crate) fn load(&mut self, r: &mut Reader) -> Loaded {
+        self.src = r.u16()?;
+        self.dst = r.u16_max(0x1FF0, "hdma destination")?;
+        self.left = r.u8_max(0x7F, "hdma length")?;
+        self.run = r.bool()?;
+        self.hblank = r.bool()?;
+        Ok(())
     }
 }
 

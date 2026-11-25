@@ -6,6 +6,8 @@ use crate::hdma::Hdma;
 use crate::ppu::Ppu;
 use crate::timer::Timer;
 
+mod snap;
+
 /// System bus.
 pub struct SysBus {
     /// Bytes.
@@ -250,6 +252,7 @@ impl Bus for SysBus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::{Reader, Writer};
 
     #[test]
     fn frame_is_drawn_from_vram_through_the_bus() {
@@ -906,5 +909,33 @@ mod tests {
         assert_eq!(b.ppu.dot(), dot);
         b.idle();
         assert_eq!(b.ppu.dot(), dot + 4);
+    }
+
+    #[test]
+    fn bus_fields_survive_a_round_trip() {
+        let mut a = SysBus::new();
+        a.half = true;
+        a.hdma.write(0xFF55, 0x85);
+        a.iflag = 0x15;
+        a.ie = 0x0A;
+        a.dma_reg = 0xC1;
+        a.dma_delay = 1;
+        a.dma_src = 0xC100;
+        a.dma_pos = 99;
+        a.dma_run = true;
+        let mut w = Writer(Vec::new());
+        a.save(&mut w);
+        let mut b = SysBus::new();
+        assert_eq!(b.load(&mut Reader::new(&w.0)), Ok(()));
+        assert!(b.half);
+        assert_eq!(b.hdma.read(0xFF55), 0x05);
+        assert_eq!(
+            (b.iflag, b.ie, b.dma_reg, b.dma_delay),
+            (0x15, 0x0A, 0xC1, 1)
+        );
+        assert_eq!((b.dma_src, b.dma_pos, b.dma_run), (0xC100, 99, true));
+        let fresh = SysBus::new();
+        assert!(!fresh.half && !fresh.dma_run);
+        assert_eq!(fresh.hdma.read(0xFF55), 0xFF);
     }
 }

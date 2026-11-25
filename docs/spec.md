@@ -20,7 +20,7 @@ Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no th
 4. APU: four channels, frame sequencer, sample buffer out (no audio device in core).
 5. CGB: double speed, VRAM and WRAM banking, color palettes, HDMA, BG attributes, sprite priority.
 6. Thin frontends: `pocketcore-cli` (headless runner, test ROM reporter, benchmark) and one of web (wasm canvas) or desktop (small native window with audio). Web first, since the demo runs in any browser and CI can check it. The Mac app is v0.2.
-7. Extras after the core passes its suites: save states, rewind, fast forward, debugger view (registers, disassembly, memory, tile viewer).
+7. Extras after the core passes its suites: save states, rewind and fast forward are built as library calls (ADR 18); a debugger view (registers, disassembly, memory, tile viewer) is planned.
 
 ## Non-goals
 No boot ROM, no Nintendo logo data, no commercial ROMs anywhere (repo, CI, demo, screenshots). No ROM downloading, library or index features. No Super Game Boy, no GBA, no link cable over a network, no JIT, no netplay, no cheats database. No iOS or App Store work in v0.1. No console names or logos in the product name, icon or art. Not cycle-exact at the sub-dot level of every undocumented behavior; failing cases are listed in results.md.
@@ -30,15 +30,15 @@ No boot ROM, no Nintendo logo data, no commercial ROMs anywhere (repo, CI, demo,
 - PPU: (a) scanline renderer; (b) dot-stepped state machine with a pixel FIFO. Start with (a) timed by dots, and move to (b) only if cgb-acid2 or Mooneye PPU tests need it. ADR records the result.
 - Opcode dispatch: match on opcode with small inlined helpers, versus table of function pointers, versus generated code. Chosen for now: match. A later PR measures it against a function table, and the result goes in a new ADR.
 - Errors: typed `Result` for cartridge parsing and save loading; the CPU never panics on any byte input (property test).
-- API: `GameBoy::new(rom: &[u8]) -> Result<GameBoy, CartError>`, `step_frame()`, `framebuffer()`, `apu.drain_samples()` on `SysBus`, `set_buttons()`, `save_ram()`, `snapshot()` and `restore()`. Public items are documented and `#![deny(missing_docs)]`.
+- API: `GameBoy::new(rom: &[u8]) -> Result<GameBoy, CartError>`, `step_frame()` and `set_buttons()` are planned; the `GameBoy` type is not built. Built: `framebuffer()` and `apu.drain_samples()` on `SysBus`, `save_ram()`, `snapshot(&Cpu, &SysBus)`, `restore(&mut Cpu, &mut SysBus, &[u8])`, `run_frames`, `fast_forward` and `RewindBuffer` (ADR 18). Public items are documented and `#![deny(missing_docs)]`.
 
 ## Complexity
-Per M-cycle cost is O(1) for CPU, bus, timers and DMA, O(1) amortized for PPU dot work, O(1) per audio sample. A frame is 70,224 dots (17,556 M-cycles). Rewind stores one snapshot per N frames in a ring buffer, memory O(B x S) for B buffered snapshots of size S (size measured by the rewind benchmark, not estimated here). Snapshot and restore are O(S).
+Per M-cycle cost is O(1) for CPU, bus, timers and DMA, O(1) amortized for PPU dot work, O(1) per audio sample. A frame is 70,224 dots (17,556 M-cycles). Rewind stores one snapshot per N frames in a ring buffer, memory O(B x S) for B buffered snapshots of size S. S is 121,713 bytes for a DMG machine with no cartridge (`docs/benchmark.md`); there is no delta compression. Snapshot and restore are O(S).
 
 ## Benchmark
 `cargo bench` (a plain std timer, ADR 14) and `scripts/bench.sh`, reporting median of 5 runs on the machine named in the output:
 - Baseline N1: a deliberately naive interpreter in `crates/pocketcore-cli/benches/naive.rs` (one `Vec<u8>` memory, no bus ticking, CPU only, table of boxed closures). It shows the cost of exact timing. The benchmark does not measure a dispatch gain.
-- Metrics: CPU-only instructions per second on a fixed synthetic program (hand-assembled in the bench file, no ROM) and full-system frames per second on that program with the PPU on are measured. Snapshot and restore time and rewind memory per 10 seconds are planned with the snapshot feature.
+- Metrics: CPU-only instructions per second on a fixed synthetic program (hand-assembled in the bench file, no ROM) and full-system frames per second on that program with the PPU on are measured. Snapshot time, restore time, snapshot size and rewind memory per 10 seconds are measured too.
 - Result goes to docs/benchmark.md with CPU model, rustc version and command. No timing limits in CI; CI only checks that the bench builds. README quotes only numbers produced by the script.
 
 ## Test plan (ROM-free repo)
@@ -80,7 +80,7 @@ Static page in `site/`, wasm build of the core with a canvas, keyboard and touch
 6. ROM-free repo: hand-written vectors and mini ROMs; suites run from a user folder with pinned hashes.
 7. Typed errors for input, no panics on any input.
 8. Deterministic core: no clock, no randomness, no threads inside it.
-9. Snapshot format versioned and little-endian, plain bytes, no serde dependency in core.
+9. Snapshot format versioned and little-endian, plain bytes, no serde dependency in core (repo ADR 18).
 10. Web frontend first; native Mac app deferred.
 
 ## License
