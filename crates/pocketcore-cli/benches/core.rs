@@ -1,7 +1,7 @@
 // Plain timer.
 mod naive;
 
-use pocketcore_core::{Bus, Cpu, RamBus, SysBus};
+use pocketcore_core::{restore, snapshot, Bus, Cpu, RamBus, SysBus};
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -76,6 +76,28 @@ fn core_system() -> (f64, f64) {
     (steps as f64 / secs, FRAMES as f64 / secs)
 }
 
+const COPIES: u32 = 200;
+
+fn snap_times() -> (f64, f64, usize) {
+    let mut bus = SysBus::new();
+    bus.mem[..PROGRAM.len()].copy_from_slice(&PROGRAM);
+    bus.write(0xFF40, 0x91);
+    let mut cpu = Cpu::new();
+    pocketcore_core::run_frames(&mut cpu, &mut bus, 30);
+    let bytes = snapshot(&cpu, &bus);
+    let snap = timed(|| {
+        for _ in 0..COPIES {
+            black_box(snapshot(&cpu, &bus));
+        }
+    });
+    let back = timed(|| {
+        for _ in 0..COPIES {
+            restore(&mut cpu, &mut bus, black_box(&bytes)).unwrap();
+        }
+    });
+    (snap / COPIES as f64, back / COPIES as f64, bytes.len())
+}
+
 fn main() {
     check_same();
     let n1 = median((0..RUNS).map(|_| naive_run()).collect());
@@ -92,5 +114,18 @@ fn main() {
         "| core, full system (SysBus, LCD on) | {:.1} | {:.0} |",
         sys_ips / 1e6,
         sys_fps
+    );
+    let st: Vec<(f64, f64, usize)> = (0..RUNS).map(|_| snap_times()).collect();
+    let snap = median(st.iter().map(|s| s.0).collect());
+    let back = median(st.iter().map(|s| s.1).collect());
+    println!(
+        "snapshot: {:.1} us, restore: {:.1} us, {} bytes each (DMG, no cartridge)",
+        snap * 1e6,
+        back * 1e6,
+        st[0].2
+    );
+    println!(
+        "rewind memory, 10 s at one snapshot per 6 frames: {} bytes",
+        st[0].2 * 100
     );
 }
