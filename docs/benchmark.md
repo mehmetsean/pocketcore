@@ -12,7 +12,7 @@ Machine: Apple M4, rustc 1.99.1 (58cf8f9c3 2026-10-13)
 | core, CPU only (RamBus) | 198.6 | n/a |
 | core, full system (SysBus, LCD on) | 30.3 | 2763 |
 
-Each cell is the median of 5 runs of `scripts/bench.sh` (each run is itself a median of 5), measured with other work running on the machine, so the upper values are noisy. Ratios: the core with a flat bus runs at about 0.51 of N1, and the full system runs at about 0.08 of N1.
+Each cell is the median of 5 runs of `scripts/bench.sh` (each run is itself a median of 5), measured with other work running on the machine, so the upper values are noisy. Ratios in this record: the core with a flat bus runs at about 0.51 of N1, and the full system runs at about 0.08 of N1. The ratio changes from run to run on a busy machine, so read the ordering, not the ratio.
 
 How to read it:
 - N1 has one flat memory, no cycle counting, no flags beyond zero, and a table of boxed closures for 9 opcodes. The core counts M-cycles and sets every flag, so the CPU-only row is lower than N1 here.

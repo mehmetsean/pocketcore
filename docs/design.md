@@ -71,7 +71,7 @@ Open items:
 - The first line after LCD on and the mode 2 STAT quirk at line 144 are simplified (see ADR 4).
 
 ## PPU sprites
-This covers the sprite half of the PPU part 2 item (item 7) in docs/spec.md. Mini-ROM golden hashes are not done yet, so item 7 is not complete.
+This covers the sprite half of the PPU part 2 item (item 7) in docs/spec.md. One mini-ROM golden hash covers a CGB sprite scene; more are planned.
 
 Problem: draw OBJ on each line for DMG, with the 10 per line limit and the priority rules.
 

@@ -314,8 +314,11 @@ async function checkSize(browser, size, origin, problems) {
   for (const key of ["Enter", "Space"]) {
     await page.focus("#rom");
     const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null), page.keyboard.press(key)]);
-    if (!chooser) fail(`${key} on the file input did not open the chooser`);
-    else await chooser.setFiles({ name: "small.gb", mimeType: "application/octet-stream", buffer: bytes(10) });
+    if (!chooser) {
+      fail(`${key} on the file input did not open the chooser`);
+      continue;
+    }
+    await chooser.setFiles({ name: "small.gb", mimeType: "application/octet-stream", buffer: bytes(10) });
     await page.waitForFunction(() => document.getElementById("status").textContent.startsWith("Could not load"));
     await page.focus("#demo");
     await page.keyboard.press("Enter");
