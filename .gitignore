@@ -2,3 +2,4 @@ target/
 .DS_Store
 proptest-regressions/
 site/pocketcore.wasm
+node_modules/

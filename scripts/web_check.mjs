@@ -4,17 +4,29 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { browserHint, clean, installHint, lockedVersions, pinProblems, pinsSelfTest } from "./browser/pins.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const site = path.join(root, "site");
-const toolDir = process.env.BROWSER_CHECK_DIR;
-if (!toolDir) {
-  console.log("Set BROWSER_CHECK_DIR to the folder with playwright and @axe-core/playwright.");
-  process.exit(1);
+const pinDir = path.join(root, "scripts", "browser");
+const toolDir = path.resolve(process.env.BROWSER_CHECK_DIR || pinDir);
+let chromium;
+let AxeBuilder;
+
+function loadTools() {
+  try {
+    const problems = pinProblems(toolDir, lockedVersions(path.join(pinDir, "package-lock.json")));
+    if (problems.length > 0) throw new Error(problems.join("\n"));
+    const need = createRequire(path.join(toolDir, "package.json"));
+    ({ chromium } = need("playwright"));
+    ({ AxeBuilder } = need("@axe-core/playwright"));
+  } catch (e) {
+    console.log("Browser packages did not load:");
+    console.log(e.message.split("\n").map(clean).join("\n"));
+    console.log(installHint(toolDir, pinDir));
+    process.exit(1);
+  }
 }
-const need = createRequire(path.join(toolDir, "package.json"));
-const { chromium } = need("playwright");
-const { AxeBuilder } = need("@axe-core/playwright");
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 const sizes = [
@@ -436,12 +448,21 @@ async function failureCases(browser, size, origin, problems) {
 }
 
 selfTest();
+pinsSelfTest();
+loadTools();
 if (!fs.existsSync(path.join(site, "pocketcore.wasm"))) {
   execFileSync("bash", [path.join(root, "scripts", "build_web.sh")], { stdio: "inherit" });
 }
 const server = await serve();
 const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch();
+let browser;
+try {
+  browser = await chromium.launch();
+} catch (e) {
+  console.log(`Browser did not start: ${clean(e.message.split("\n")[0])}`);
+  console.log(browserHint(toolDir));
+  process.exit(1);
+}
 const problems = [];
 try {
   for (const size of sizes) {

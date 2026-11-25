@@ -2,10 +2,10 @@
 
 Status: spec items 0 to 13 are built. Item 14 is partly done: the notices and the self-test results are in, and a run of public test ROMs is planned. Planned items are marked in each section, and limits are in the README under Honest limits.
 
-Crate name: pocketcore. Fallback name: dotmatrixcore. A name is free when `cargo search <name>` lists no crate with that exact name. Record the run date and result in the PR description, not here.
+Crate name: pocketcore.
 
 ## Problem
-A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a bounded way to practice low-level work: timing, memory maps, graphics and tests against a public standard, because public test ROMs give a pass or fail anyone can run. Other free emulators already exist for players, so pocketcore does not compete on features. It aims to be readable, typed, tested without ROMs in the repo, and measured. Planned check: open `docs/results.md` and rerun `scripts/run_suites.sh` against your own copy of the test ROMs.
+A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a bounded way to practice low-level work: timing, memory maps, graphics and tests against a public standard, because public test ROMs give a pass or fail anyone can run. pocketcore aims to be readable, typed, tested without ROMs in the repo, and measured. Planned check: open `docs/results.md` and rerun `scripts/run_suites.sh` against your own copy of the test ROMs.
 
 ## Users
 - Reader: an engineer who reads the README first, then one module in depth.
@@ -13,7 +13,7 @@ A from-scratch emulator of the 1989 DMG handheld and its CGB successor is a boun
 - Commercial use needs a paid license, see LICENSE.
 
 ## Stack choice
-Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI and a web build; a Mac app is planned. Swift core was not chosen: macOS CI runners cost more minutes than Linux runners. A small first spike ran a hand-written program headless to confirm the plan; the real CPU base replaced it.
+Rust, edition 2021, stable toolchain. Core is a library crate with no I/O, no threads and no global state (std only, `no_std` friendly where cheap), so the same core serves tests, a CLI and a web build; a Mac app is planned. A Swift core was an option and was not chosen. A small first spike ran a hand-written program headless to confirm the plan; the real CPU base replaced it.
 
 ## MVP scope (in this order)
 1. Headless core crate `pocketcore-core`: SM83 CPU (all 245 base and 256 CB opcodes, interrupts, HALT, the HALT bug, EI delay), memory bus with OAM DMA, timers (DIV, TIMA, falling-edge behavior), post-boot register state set directly (no boot ROM, no logo bitmap).
@@ -51,12 +51,12 @@ Policy: no ROM, boot ROM or test ROM bytes are committed. No test ROM is bundled
 - Hand-assembled mini ROMs built in test code (a few bytes in a Rust array, not a file) for end-to-end checks such as a loop that writes a tile and expects a framebuffer hash.
 - Local-only suite runner: `scripts/run_suites.sh /path/to/your/test-roms` runs the Blargg and Mooneye ROMs the user supplies, using the serial output or the Mooneye register signature, and prints a pass table in `docs/results.md` format. The acid2 ROMs need a picture comparison and are planned. A missing folder returns the file exit code; `--skip-missing` skips with exit 0. CI does not run it. Pinned file hashes in `scripts/suites.sha256` are planned to let anyone confirm they have the same ROMs; the file has no hashes yet, and the hash list is planned to contain no ROM data.
 - Regression: golden framebuffer hashes exist for a few hand-built pictures, golden audio hashes are planned; every fixed bug adds a case. A cargo-fuzz target for cartridge parse exists and has not been run yet. A CPU step target and a short CI run are planned.
-- CI runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `scripts/selftest_suite.sh` and `cargo bench -p pocketcore-cli --no-run`. `cargo doc` with warnings denied is run locally. The wasm build runs in CI on the public runner, and on the private self-hosted runner only when `WASM_TOOLCHAIN_BIN` is set there. `cargo doc` in CI, cargo-deny for licenses and the browser check in CI are planned; the browser check runs locally (`scripts/web_check.mjs`).
+- CI runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `scripts/selftest_suite.sh` and `cargo bench -p pocketcore-cli --no-run`. `cargo doc` with warnings denied is run locally. The wasm build runs in CI on the public runner, and on the private self-hosted runner only when `WASM_TOOLCHAIN_BIN` there names a folder with an executable `cargo`; a toolchain there without the wasm target fails the step. `cargo doc` in CI, cargo-deny for licenses and the browser check in CI are planned; the browser check runs locally (`scripts/web_check.mjs`).
 
 ## Demo plan
-Static page in `site/`, wasm build of the core with a canvas, keyboard and touch controls. It has no ROM: it ships a tiny hand-assembled homebrew-style program written for this repo (under 0x300 bytes, source in `demo/`, all rights reserved, bytes built from text by a function in the web crate) showing sprites, scrolling and a palette cycle (a tone is planned). A file picker reads a file the user picks; it never leaves the browser (the page has a CSP that limits connections to its own origin, and the browser check reads it). Panels: registers, tile viewer and frame time are built; disassembly is planned. Banner: "Demo program is original. Load only ROMs you own." Labels on every control, keyboard operable, works on a phone. `scripts/web_check.mjs` prints RESULT: PASS at desktop and phone sizes. Two PNG screenshots of the demo program are under docs/screenshots, cleaned with png_meta.py.
+Static page in `site/`, wasm build of the core with a canvas, keyboard and touch controls. It has no ROM: it ships a tiny hand-assembled homebrew-style program written for this repo (under 0x300 bytes, source in `demo/`, all rights reserved, bytes built from text by a function in the web crate) showing sprites, scrolling and a palette cycle (a tone is planned). A file picker reads a file the user picks; it never leaves the browser (the page has a CSP that limits connections to its own origin, and the browser check reads it). Panels: registers, tile viewer and frame time are built; disassembly is planned. Banner: "Demo program is original. Load only ROMs you own." Labels on every control, keyboard operable, works on a phone. `scripts/web_check.mjs` prints RESULT: PASS at desktop and phone sizes. Two PNG screenshots of the demo program are under docs/screenshots.
 
-## Build order (one feature each, under about 800 lines)
+## Build order
 0. Scaffold: Cargo workspace, LICENSE, README stub, CI, spec, design doc, ADRs 1 to 3, spike running a hand-written program headless.
 1. Registers, flags, bus trait, and the load, store and ALU opcodes with the vector harness.
 2. Control flow, stack, CB-prefixed opcodes, DAA, rest of the vector tables; all 501 opcodes covered by a coverage test.
@@ -71,7 +71,7 @@ Static page in `site/`, wasm build of the core with a canvas, keyboard and touch
 11. CGB part 2: HDMA, sprite rules, CGB-mode results.
 12. Snapshot, restore, rewind ring buffer, fast forward; determinism property test.
 13. Web frontend and demo page with debugger panels, browser check, screenshots.
-14. Docs, THIRD_PARTY_NOTICES.md, results.md, release v0.1.0. Done: notices, results.md with a self-test run of the runner, release. Waiting: a run of public test ROMs from a folder the owner supplies after checking their licenses. (Mac app is a separate spec.)
+14. Docs, THIRD_PARTY_NOTICES.md, results.md, release v0.1.0. Done: notices, results.md with a self-test run of the runner, release. Planned: a run of public test ROMs from a user-supplied folder, after their licenses are checked. (Mac app is a separate spec.)
 
 ## ADR list
 These are the initial decisions. The numbers are not the file numbers in `docs/adr/`.
@@ -88,7 +88,7 @@ These are the initial decisions. The numbers are not the file numbers in `docs/a
 10. Web frontend first (repo ADR 19); native Mac app deferred.
 
 ## License
-All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of prompts/LICENSE_TEMPLATE.txt with the creation year. Cargo metadata: `license = "LicenseRef-Proprietary"` (Cargo has no `license-files` key, and setting `license-file` as well makes cargo warn), `publish = false` until Mehmet decides on crates.io. README License section with the standard text and the LinkedIn link. No GPL or other copyleft code copied or linked; reference only public documentation (Pan Docs and similar) and note it in THIRD_PARTY_NOTICES.md with each dependency's own license. cargo-deny is planned to block copyleft dependencies. Outside code contributions are not accepted; bug reports by issue are fine.
+All rights reserved by Mehmet Tuzunkan. The LICENSE file holds the full terms. Cargo metadata: `license = "LicenseRef-Proprietary"` (Cargo has no `license-files` key, and setting `license-file` as well makes cargo warn), `publish = false`, so the crates are not published to crates.io. README License section with the standard text and the LinkedIn link. No GPL or other copyleft code copied or linked; reference only public documentation (Pan Docs and similar) and note it in THIRD_PARTY_NOTICES.md with each dependency's own license. cargo-deny is planned to block copyleft dependencies. Outside code contributions are not accepted; bug reports by issue are fine.
 
 ## Liability
 README and demo footer: "Not affiliated with or endorsed by Nintendo. Trademarks belong to their owners. No ROMs, boot ROMs or firmware are included or downloaded; use only software you own or that is freely licensed. Provided as is, no warranty." Technical docs say "DMG and CGB hardware". No console names, logos, logo bitmaps or boot code in the name, icon, art or store text. Test ROM licenses recorded in THIRD_PARTY_NOTICES.md; unverified ones stay external.
