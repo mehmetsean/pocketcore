@@ -2,9 +2,9 @@ name: ci
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+    paths-ignore: ["CHANGELOG.md", "SECURITY.md", "LICENSE"]
   pull_request:
-    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+    paths-ignore: ["CHANGELOG.md", "SECURITY.md", "LICENSE"]
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -35,5 +35,5 @@ jobs:
           if [ -n "${WASM_TOOLCHAIN_BIN:-}" ] && [ -x "$WASM_TOOLCHAIN_BIN/cargo" ]; then
             bash scripts/build_web.sh
           else
-            echo "WASM_TOOLCHAIN_BIN not set on this runner, wasm build skipped"
+            echo "WASM_TOOLCHAIN_BIN does not name a folder with an executable cargo, wasm build skipped"
           fi

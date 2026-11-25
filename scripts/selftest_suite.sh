@@ -4,9 +4,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-base="${TZ_SCRATCH:-${TMPDIR:-/tmp}}/tmp"
-mkdir -p "$base"
-work="$(mktemp -d "$base/XXXXXX")"
+base="${TMPDIR:-/tmp}"
+work="$(mktemp -d "$base/pocketcore.XXXXXX")"
 if [ -z "$work" ] || [ ! -d "$work" ]; then
   echo "selftest: no work folder" >&2
   exit 1

@@ -90,6 +90,40 @@ fn relative_links_point_at_real_files() {
 }
 
 #[test]
+fn ci_skips_only_files_no_test_reads() {
+    let root = root();
+    let mut read = md_files(&root);
+    read.push(root.join("THIRD_PARTY_NOTICES.md"));
+    for file in md_files(&root) {
+        for link in links(&fs::read_to_string(&file).unwrap()) {
+            let path = link.split('#').next().unwrap_or_default();
+            if !path.is_empty() && !path.starts_with("http") {
+                read.push(file.parent().unwrap().join(path));
+            }
+        }
+    }
+    let workflow = fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
+    assert!(!workflow.lines().any(|l| l.trim().starts_with("paths:")));
+    let lists: Vec<&str> = workflow
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("paths-ignore:"))
+        .collect();
+    assert_eq!(lists.len(), 2);
+    for list in lists {
+        let inner = list.trim().strip_prefix('[').unwrap();
+        for item in inner.strip_suffix(']').unwrap().split(',') {
+            let name = item.trim().trim_matches('"');
+            assert!(!name.contains('*') && !name.starts_with("docs"), "{name}");
+            let path = root.join(name);
+            assert!(path.is_file(), "{name}");
+            for used in &read {
+                assert_ne!(used.canonicalize().unwrap(), path, "{name}");
+            }
+        }
+    }
+}
+
+#[test]
 fn both_screenshots_are_in_the_readme() {
     let text = fs::read_to_string(root().join("README.md")).unwrap();
     for name in [
