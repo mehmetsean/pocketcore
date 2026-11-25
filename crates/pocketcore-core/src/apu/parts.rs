@@ -1,3 +1,4 @@
+use crate::snapshot::{Loaded, Reader, Writer};
 #[derive(Clone, Debug, Default)]
 pub(super) struct Length {
     pub(super) counter: u16,
@@ -58,5 +59,34 @@ impl Envelope {
                 self.volume -= 1;
             }
         }
+    }
+}
+
+impl Length {
+    pub(super) fn save(&self, w: &mut Writer) {
+        w.u16(self.counter);
+        w.bool(self.enabled);
+    }
+
+    pub(super) fn load(&mut self, r: &mut Reader) -> Loaded {
+        self.counter = r.u16()?;
+        self.enabled = r.bool()?;
+        Ok(())
+    }
+}
+
+impl Envelope {
+    pub(super) fn save(&self, w: &mut Writer) {
+        w.bytes(&[self.initial, self.period, self.volume, self.timer]);
+        w.bool(self.up);
+    }
+
+    pub(super) fn load(&mut self, r: &mut Reader) -> Loaded {
+        self.initial = r.u8_max(15, "envelope initial")?;
+        self.period = r.u8_max(7, "envelope period")?;
+        self.volume = r.u8_max(15, "envelope volume")?;
+        self.timer = r.u8()?;
+        self.up = r.bool()?;
+        Ok(())
     }
 }

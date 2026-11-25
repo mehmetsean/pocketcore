@@ -1,5 +1,6 @@
 //! MBC3 clock.
 
+use crate::snapshot::{Loaded, Reader, SnapshotError, Writer};
 /// Bytes added to a save.
 pub const RTC_BYTES: usize = 18;
 
@@ -124,6 +125,34 @@ impl Rtc {
         self.armed = false;
         self.synced = false;
         self.loaded = true;
+    }
+}
+
+impl Rtc {
+    pub(crate) fn save(&self, w: &mut Writer) {
+        w.u64(self.total);
+        w.u64(self.last);
+        w.u64(self.now);
+        w.bytes(&self.latched);
+        for f in [self.halt, self.carry, self.armed, self.synced, self.loaded] {
+            w.bool(f);
+        }
+    }
+
+    pub(crate) fn load(&mut self, r: &mut Reader) -> Loaded {
+        self.total = r.u64()?;
+        self.last = r.u64()?;
+        self.now = r.u64()?;
+        if self.total >= SPAN || self.last > MAX_TIME || self.now > MAX_TIME {
+            return Err(SnapshotError::Invalid("clock time"));
+        }
+        r.fill(&mut self.latched)?;
+        self.halt = r.bool()?;
+        self.carry = r.bool()?;
+        self.armed = r.bool()?;
+        self.synced = r.bool()?;
+        self.loaded = r.bool()?;
+        Ok(())
     }
 }
 

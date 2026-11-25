@@ -1,3 +1,4 @@
+use crate::snapshot::{Loaded, Reader, SnapshotError, Writer};
 /// Dots per line.
 pub const DOTS_PER_LINE: u32 = 456;
 /// Lines per frame.
@@ -337,6 +338,58 @@ impl Ppu {
             _ => self.wx = v,
         }
         self.update_line()
+    }
+}
+
+impl Ppu {
+    pub(crate) fn save(&self, w: &mut Writer) {
+        w.bytes(&[self.lcdc, self.stat, self.scy, self.scx, self.ly, self.lyc]);
+        w.bytes(&[
+            self.bgp,
+            self.obp0,
+            self.obp1,
+            self.wy,
+            self.wx,
+            self.win_line,
+        ]);
+        w.u32(self.dot);
+        w.bool(self.line);
+        w.u64(self.frames);
+        w.bool(self.due);
+        w.bytes(&self.fb);
+        w.u32(self.rgb.len() as u32);
+        w.bytes(&self.rgb);
+    }
+
+    pub(crate) fn load(&mut self, r: &mut Reader) -> Loaded {
+        let mut b = [0u8; 12];
+        r.fill(&mut b)?;
+        if b[4] >= LINES {
+            return Err(SnapshotError::Invalid("ppu line"));
+        }
+        [self.lcdc, self.stat, self.scy, self.scx, self.ly, self.lyc] = b[..6].try_into().unwrap();
+        [
+            self.bgp,
+            self.obp0,
+            self.obp1,
+            self.wy,
+            self.wx,
+            self.win_line,
+        ] = b[6..].try_into().unwrap();
+        self.dot = r.u32()?;
+        if self.dot >= DOTS_PER_LINE {
+            return Err(SnapshotError::Invalid("ppu dot"));
+        }
+        self.line = r.bool()?;
+        self.frames = r.count("frame count")?;
+        self.due = r.bool()?;
+        r.fill(&mut self.fb)?;
+        let n = r.u32()? as usize;
+        if n != 0 && n != WIDTH * HEIGHT * 3 {
+            return Err(SnapshotError::Invalid("rgb length"));
+        }
+        self.rgb.resize(n, 0);
+        r.fill(&mut self.rgb)
     }
 }
 

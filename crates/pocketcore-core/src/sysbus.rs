@@ -6,6 +6,8 @@ use crate::hdma::Hdma;
 use crate::ppu::Ppu;
 use crate::timer::Timer;
 
+mod snap;
+
 /// System bus.
 pub struct SysBus {
     /// Bytes.

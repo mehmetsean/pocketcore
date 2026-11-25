@@ -1,3 +1,4 @@
+use crate::snapshot::{Loaded, Reader, Writer};
 /// Palette RAM.
 #[derive(Clone, Debug)]
 pub struct ColorRam {
@@ -178,6 +179,44 @@ impl Cgb {
             None => return false,
         }
         true
+    }
+}
+
+impl ColorRam {
+    pub(crate) fn save(&self, w: &mut Writer) {
+        w.bytes(&self.data);
+        w.u8(self.spec);
+    }
+
+    pub(crate) fn load(&mut self, r: &mut Reader) -> Loaded {
+        r.fill(&mut self.data)?;
+        self.spec = r.u8()?;
+        Ok(())
+    }
+}
+
+impl Cgb {
+    pub(crate) fn save(&self, w: &mut Writer) {
+        w.bool(self.enabled);
+        w.bool(self.double);
+        w.bool(self.armed);
+        w.bytes(&[self.vbk, self.svbk]);
+        w.bytes(&self.vram1);
+        w.bytes(&self.wram);
+        self.bg.save(w);
+        self.obj.save(w);
+    }
+
+    pub(crate) fn load(&mut self, r: &mut Reader) -> Loaded {
+        self.enabled = r.bool()?;
+        self.double = r.bool()?;
+        self.armed = r.bool()?;
+        self.vbk = r.u8_max(1, "vram bank")?;
+        self.svbk = r.u8_max(7, "wram bank")?;
+        r.fill(&mut self.vram1)?;
+        r.fill(&mut self.wram)?;
+        self.bg.load(r)?;
+        self.obj.load(r)
     }
 }
 

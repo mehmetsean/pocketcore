@@ -1,3 +1,4 @@
+use crate::snapshot::{Loaded, Reader, SnapshotError, Writer};
 use std::fmt;
 
 mod noise;
@@ -311,6 +312,55 @@ impl Apu {
             (sum * (vol + 1) * 64) as i16
         };
         (side(4, (nr50 >> 4) & 7), side(0, nr50 & 7))
+    }
+}
+
+impl Apu {
+    pub(crate) fn save(&self, w: &mut Writer) {
+        w.bool(self.power);
+        w.bytes(&self.regs);
+        self.ch1.save(w);
+        self.ch2.save(w);
+        self.ch3.save(w);
+        self.ch4.save(w);
+        w.u8(self.step);
+        w.bool(self.div_high);
+        w.u32(self.rate);
+        w.u32(self.acc);
+        w.u64(self.dropped);
+        w.u32(self.buf.len() as u32);
+        for s in &self.buf {
+            w.bytes(&s.to_le_bytes());
+        }
+    }
+
+    pub(crate) fn load(&mut self, r: &mut Reader) -> Loaded {
+        self.power = r.bool()?;
+        r.fill(&mut self.regs)?;
+        self.ch1.load(r)?;
+        self.ch2.load(r)?;
+        self.ch3.load(r)?;
+        self.ch4.load(r)?;
+        self.step = r.u8_max(7, "sequencer step")?;
+        self.div_high = r.bool()?;
+        self.rate = r.u32()?;
+        if self.rate != 0 && !(MIN_RATE..=MAX_RATE).contains(&self.rate) {
+            return Err(SnapshotError::Invalid("sample rate"));
+        }
+        self.acc = r.u32()?;
+        if self.acc >= CPU_HZ {
+            return Err(SnapshotError::Invalid("sample accumulator"));
+        }
+        self.dropped = r.count("dropped count")?;
+        let n = r.u32()? as usize;
+        if n > MAX_FRAMES * 2 {
+            return Err(SnapshotError::Invalid("sample count"));
+        }
+        let raw = r.take(n * 2)?;
+        self.buf = (0..n)
+            .map(|i| i16::from_le_bytes([raw[2 * i], raw[2 * i + 1]]))
+            .collect();
+        Ok(())
     }
 }
 

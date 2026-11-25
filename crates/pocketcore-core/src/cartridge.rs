@@ -1,4 +1,5 @@
 use crate::rtc::{Rtc, RTC_BYTES};
+use crate::snapshot::{Loaded, Reader, SnapshotError, Writer};
 use std::fmt;
 
 const HEADER_END: usize = 0x150;
@@ -371,6 +372,49 @@ impl Cartridge {
             rtc.load_bytes(&bytes);
         }
         Ok(())
+    }
+}
+
+impl Cartridge {
+    pub(crate) fn rom_id(&self) -> u64 {
+        let r = &self.rom;
+        self.rom.len() as u64
+            | (r[0x14D] as u64) << 32
+            | (r[0x14E] as u64) << 40
+            | (r[0x14F] as u64) << 48
+    }
+
+    pub(crate) fn save(&self, w: &mut Writer) {
+        w.u32(self.ram.len() as u32);
+        w.bytes(&self.ram);
+        w.bool(self.ram_on);
+        w.bytes(&[self.bank_low, self.bank_high, self.ram_bank]);
+        w.bool(self.mode);
+        w.u16(self.rom_bank);
+        w.bool(self.rtc.is_some());
+        if let Some(rtc) = &self.rtc {
+            rtc.save(w);
+        }
+    }
+
+    pub(crate) fn load(&mut self, r: &mut Reader) -> Loaded {
+        if r.u32()? as usize != self.ram.len() {
+            return Err(SnapshotError::Invalid("cartridge ram length"));
+        }
+        r.fill(&mut self.ram)?;
+        self.ram_on = r.bool()?;
+        self.bank_low = r.u8()?;
+        self.bank_high = r.u8()?;
+        self.ram_bank = r.u8()?;
+        self.mode = r.bool()?;
+        self.rom_bank = r.u16()?;
+        if r.bool()? != self.rtc.is_some() {
+            return Err(SnapshotError::Invalid("cartridge clock"));
+        }
+        match self.rtc.as_mut() {
+            Some(rtc) => rtc.load(r),
+            None => Ok(()),
+        }
     }
 }
 

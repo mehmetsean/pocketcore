@@ -1,4 +1,5 @@
 use super::parts::Length;
+use crate::snapshot::{Loaded, Reader, Writer};
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Wave {
@@ -49,5 +50,28 @@ impl Wave {
         if self.len.clock() {
             self.on = false;
         }
+    }
+}
+
+impl Wave {
+    pub(super) fn save(&self, w: &mut Writer) {
+        w.bool(self.on);
+        w.bool(self.dac);
+        w.bytes(&[self.code, self.pos]);
+        w.u16(self.freq);
+        w.u32(self.timer);
+        w.bytes(&self.ram);
+        self.len.save(w);
+    }
+
+    pub(super) fn load(&mut self, r: &mut Reader) -> Loaded {
+        self.on = r.bool()?;
+        self.dac = r.bool()?;
+        self.code = r.u8_max(3, "wave code")?;
+        self.pos = r.u8_max(31, "wave position")?;
+        self.freq = r.u16_max(2047, "frequency")?;
+        self.timer = r.u32()?;
+        r.fill(&mut self.ram)?;
+        self.len.load(r)
     }
 }

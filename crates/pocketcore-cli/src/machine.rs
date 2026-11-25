@@ -1,8 +1,7 @@
 use crate::error::CliError;
 use pocketcore_core::{Cartridge, Cpu, SysBus};
 
-/// M-cycles in one frame.
-pub const FRAME_CYCLES: u64 = 17_556;
+pub use pocketcore_core::FRAME_CYCLES;
 
 /// Serial buffer cap.
 pub const MAX_SERIAL_BYTES: usize = 64 * 1024;

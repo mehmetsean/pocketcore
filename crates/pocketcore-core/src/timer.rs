@@ -1,3 +1,4 @@
+use crate::snapshot::{Loaded, Reader, Writer};
 /// Timer unit.
 #[derive(Clone, Debug, Default)]
 pub struct Timer {
@@ -89,6 +90,25 @@ impl Timer {
                 self.edge(old);
             }
         }
+    }
+}
+
+impl Timer {
+    pub(crate) fn save(&self, w: &mut Writer) {
+        w.u16(self.counter);
+        w.bytes(&[self.tima, self.tma, self.tac]);
+        w.bool(self.reload);
+        w.bool(self.loading);
+    }
+
+    pub(crate) fn load(&mut self, r: &mut Reader) -> Loaded {
+        self.counter = r.u16()?;
+        self.tima = r.u8()?;
+        self.tma = r.u8()?;
+        self.tac = r.u8_max(7, "timer control")?;
+        self.reload = r.bool()?;
+        self.loading = r.bool()?;
+        Ok(())
     }
 }
 

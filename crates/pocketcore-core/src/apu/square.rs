@@ -1,4 +1,5 @@
 use super::parts::{Envelope, Length};
+use crate::snapshot::{Loaded, Reader, Writer};
 
 const DUTY: [[u8; 8]; 4] = [
     [0, 0, 0, 0, 0, 0, 0, 1],
@@ -113,5 +114,36 @@ impl Square {
         if self.len.clock() {
             self.on = false;
         }
+    }
+}
+
+impl Square {
+    pub(super) fn save(&self, w: &mut Writer) {
+        w.bool(self.on);
+        w.bool(self.sweep_negate);
+        w.bool(self.sweep_on);
+        w.bytes(&[self.duty, self.sweep_period, self.sweep_shift, self.pos]);
+        w.u8(self.sweep_timer);
+        w.u16(self.freq);
+        w.u16(self.shadow);
+        w.u32(self.timer);
+        self.len.save(w);
+        self.env.save(w);
+    }
+
+    pub(super) fn load(&mut self, r: &mut Reader) -> Loaded {
+        self.on = r.bool()?;
+        self.sweep_negate = r.bool()?;
+        self.sweep_on = r.bool()?;
+        self.duty = r.u8_max(3, "duty")?;
+        self.sweep_period = r.u8_max(7, "sweep period")?;
+        self.sweep_shift = r.u8_max(7, "sweep shift")?;
+        self.pos = r.u8_max(7, "duty position")?;
+        self.sweep_timer = r.u8()?;
+        self.freq = r.u16_max(2047, "frequency")?;
+        self.shadow = r.u16_max(2047, "sweep shadow")?;
+        self.timer = r.u32()?;
+        self.len.load(r)?;
+        self.env.load(r)
     }
 }
