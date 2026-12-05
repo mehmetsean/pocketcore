@@ -2,16 +2,16 @@
 
 A from-scratch Game Boy and Game Boy Color emulator core in Rust, with a command line runner and a web demo.
 
-**Problem.** An emulator core has to match a 1989 handheld cycle by cycle, and the usual proof, public test ROMs, cannot ship in the repo. The question was whether a core can keep exact timing, stay readable and still be checked by anyone without ROMs.
+**Problem.** An emulator core has to match the timing of a 1989 handheld, and the usual proof, public test ROMs, cannot ship in the repo. The question was whether a core can keep M-cycle timing, stay readable and still be checked by anyone without ROMs.
 
-**What was measured.** Speed of the full system and of the CPU alone against a deliberately naive interpreter, and the size and time of a whole-machine snapshot. All numbers are the median of 5 runs of `scripts/bench.sh` on one Apple M4 with other work running, so they vary 20 to 30 percent between runs ([docs/benchmark.md](docs/benchmark.md)).
+**What was measured.** Speed of the full system and of the CPU alone against a deliberately naive interpreter, and the size and time of a snapshot. The numbers are one recorded run in [docs/benchmark.md](docs/benchmark.md): the median of 5 runs of `scripts/bench.sh` on one Apple M4 with other work running, so they vary 20 to 30 percent or more between runs. No test reads them; `scripts/bench.sh` prints them again.
 
 **Result.**
-- The full system (CPU, timer, PPU and DMA ticked on every memory access) runs 2763 frames per second, about 46 times the 59.7 frames per second of the real handheld (4,194,304 clocks per second divided by 70,224 clocks per frame).
-- Exact timing has a cost: the core CPU alone runs at about 0.51 of the naive interpreter (198.6 against 390.8 million instructions per second).
-- A snapshot of the whole machine is 121,713 bytes and takes 1.8 microseconds, so 10 seconds of rewind at 10 snapshots a second fit in about 12.2 MB.
-- No public test ROM has been run yet; the checks are the tests and five self-made ROMs listed below.
+- The full system (timer, PPU and DMA ticked on every memory access) ran 2763 frames per second in the recorded run, dozens of times the 59.7 frames per second of the real handheld (the derivation is in [docs/benchmark.md](docs/benchmark.md)).
+- Counting M-cycles and setting every flag costs speed: the core CPU alone is slower than the naive interpreter (198.6 against 390.8 million instructions per second in the recorded run). Only that ordering is the claim.
+- A snapshot of a DMG machine with no cartridge is 121,713 bytes and takes 1.8 microseconds. The web demo keeps 60 of them for rewind, about 7.3 MB. A CGB snapshot was not measured.
 
+**Status.**
 - Built: CPU, timers, DMG and CGB drawing, sound channels, cartridges, snapshots and rewind, a CLI and a WebAssembly demo.
 - Tested: hand-written instruction vectors, property tests and hand-made mini ROMs. No ROM is in the repo. Check: `cargo test`.
 - Not done: no public test ROM has been run. Check: `docs/results.md` says so, and `bash scripts/selftest_suite.sh` runs the runner on five self-made ROMs only.
