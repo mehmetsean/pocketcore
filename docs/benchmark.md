@@ -15,10 +15,10 @@ Machine: Apple M4, rustc 1.99.1 (58cf8f9c3 2026-10-13)
 Each cell is the median of 5 runs of `scripts/bench.sh` (each run is itself a median of 5), measured with other work running on the machine, so the upper values are noisy. Ratios in this record: the core with a flat bus runs at about 0.51 of N1, and the full system runs at about 0.08 of N1. The ratio changes from run to run on a busy machine, so read the ordering, not the ratio.
 
 How to read it:
-- N1 has one flat memory, no cycle counting, no flags beyond zero, and a table of boxed closures for 9 opcodes. The core counts M-cycles and sets every flag, so the CPU-only row is lower than N1 here.
+- N1 has one flat memory, no cycle counting, no flags beyond zero, and a table of boxed closures for 9 opcodes. The core counts M-cycles and sets every flag, which is the likely reason the CPU-only row is lower than N1 here; that cause is not measured on its own.
 - The full system row ticks the timer, the PPU and DMA on every memory access (ADR 2). A frame is 17,556 M-cycles, and the frame rate is the cycles run divided by that.
 - The real handheld runs 4,194,304 clocks a second (`CPU_HZ` in `crates/pocketcore-core/src/apu.rs`) and a frame is 70,224 clocks (`FRAME_DOTS` in `crates/pocketcore-core/src/run.rs`), which is 59.7 frames per second. The recorded 2763 frames per second is about 46 times that; with 20 to 30 percent noise read it as dozens of times, not as an exact ratio.
-- Snapshot and restore are timed on a machine with no cartridge after 30 frames of the same program. A snapshot is 121,713 bytes. At one snapshot every 6 frames (10 a second), 10 seconds of rewind hold 100 snapshots, which is 12,171,300 bytes (100 times the snapshot size).
+- Snapshot and restore are timed on a machine with no cartridge after 30 frames of the same program. A snapshot is 121,713 bytes. At one snapshot every 6 frames (10 a second), 10 seconds of rewind hold 100 snapshots, which is 12,171,300 bytes (100 times the snapshot size). The web demo keeps 60 snapshots, one every 6 frames (`REWIND_SLOTS` and `REWIND_EVERY` in `crates/pocketcore-web/src/web.rs`), which is 7,302,780 bytes at this size; the demo loads a cartridge, so its snapshots are larger and the real total is higher.
 
 | Step | Median (microseconds per call) | Range over 5 runs |
 | --- | --- | --- |

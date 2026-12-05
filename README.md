@@ -4,12 +4,12 @@ A from-scratch Game Boy and Game Boy Color emulator core in Rust, with a command
 
 **Problem.** An emulator core has to match the timing of a 1989 handheld, and the usual proof, public test ROMs, cannot ship in the repo. The question was whether a core can keep M-cycle timing, stay readable and still be checked by anyone without ROMs.
 
-**What was measured.** Speed of the full system and of the CPU alone against a deliberately naive interpreter, and the size and time of a snapshot. The numbers are one recorded run in [docs/benchmark.md](docs/benchmark.md): the median of 5 runs of `scripts/bench.sh` on one Apple M4 with other work running, so they vary 20 to 30 percent or more between runs. No test reads them; `scripts/bench.sh` prints them again.
+**What was measured.** Speed of the full system and of the CPU alone against a deliberately naive interpreter, and the size and time of a snapshot. The numbers are one recorded run in [docs/benchmark.md](docs/benchmark.md): the median of 5 runs of `scripts/bench.sh` on one Apple M4 with other work running, so they vary 20 to 30 percent between runs. `scripts/bench.sh` prints them again.
 
 **Result.**
 - The full system (timer, PPU and DMA ticked on every memory access) ran 2763 frames per second in the recorded run, dozens of times the 59.7 frames per second of the real handheld (the derivation is in [docs/benchmark.md](docs/benchmark.md)).
-- Counting M-cycles and setting every flag costs speed: the core CPU alone is slower than the naive interpreter (198.6 against 390.8 million instructions per second in the recorded run). Only that ordering is the claim.
-- A snapshot of a DMG machine with no cartridge is 121,713 bytes and takes 1.8 microseconds. The web demo keeps 60 of them for rewind, about 7.3 MB. A CGB snapshot was not measured.
+- The core CPU alone is slower than the naive interpreter (198.6 against 390.8 million instructions per second in the recorded run). Only that ordering is the claim; counting M-cycles and setting every flag is the likely reason, not measured on its own.
+- A snapshot of a DMG machine with no cartridge is 121,713 bytes and takes 1.8 microseconds. The web demo keeps 60 snapshots for rewind, so at least about 7.3 MB (a snapshot with a cartridge is larger, see [docs/benchmark.md](docs/benchmark.md)). A CGB snapshot was not measured.
 
 **Status.**
 - Built: CPU, timers, DMG and CGB drawing, sound channels, cartridges, snapshots and rewind, a CLI and a WebAssembly demo.
