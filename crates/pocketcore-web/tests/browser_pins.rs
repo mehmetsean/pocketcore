@@ -336,21 +336,21 @@ fn every_check_fails_on_a_broken_input() {
     const LOCK: usize = 1;
     const NOTICES: usize = 2;
     let private = "\"private\": true,";
-    let play = "\"playwright\": \"1.64.1\",";
-    let core = "\"node_modules/playwright-core\": {\n      \"version\": \"1.64.1\"";
-    let axe = "- axe-core 4.14.1: MPL-2.0\n";
+    let play = "\"playwright\": \"PW\",";
+    let core = "\"node_modules/playwright-core\": {\n      \"version\": \"PW\"";
+    let axe = "- axe-core AXE: MPL-2.0\n";
     let cases: &[(usize, &str, &str, &str)] = &[
         (
             PACKAGE,
             play,
-            "\"playwright\": \"^1.64.1\",",
+            "\"playwright\": \"^PW\",",
             "devDependencies playwright is not exact",
         ),
         (
             PACKAGE,
             play,
-            "\"playwright\": \"1.64.0\",",
-            "playwright is not locked at 1.64.0",
+            "\"playwright\": \"0.0.1\",",
+            "playwright is not locked at 0.0.1",
         ),
         (
             PACKAGE,
@@ -396,7 +396,7 @@ fn every_check_fails_on_a_broken_input() {
         ),
         (
             PACKAGE,
-            ",\n    \"playwright-core\": \"1.64.1\"",
+            ",\n    \"playwright-core\": \"PW\"",
             "",
             "playwright-core is not a direct dependency",
         ),
@@ -436,7 +436,7 @@ fn every_check_fails_on_a_broken_input() {
         (
             LOCK,
             core,
-            "\"node_modules/playwright-core\": {\n      \"version\": \"1.65.0\"",
+            "\"node_modules/playwright-core\": {\n      \"version\": \"0.0.1\"",
             "playwright-core differs from playwright",
         ),
         (
@@ -460,32 +460,32 @@ fn every_check_fails_on_a_broken_input() {
         ),
         (
             NOTICES,
-            "axe-core 4.14.1",
-            "axe-core 4.14.0",
+            "axe-core AXE",
+            "axe-core 0.0.1",
             "notice differs for axe-core",
         ),
         (
             NOTICES,
-            "playwright 1.64.1: Apache-2.0",
-            "playwright 1.64.1: MIT",
+            "playwright PW: Apache-2.0",
+            "playwright PW: MIT",
             "notice differs for playwright",
         ),
         (
             NOTICES,
             axe,
-            "- axe-core 4.14.1: MPL-2.0\n- axe-core 4.14.1: MPL-2.0\n",
+            "- axe-core AXE: MPL-2.0\n- axe-core AXE: MPL-2.0\n",
             "duplicate notice axe-core",
         ),
         (
             NOTICES,
             axe,
-            "- axe-core 4.14.1: MPL-2.0\n- left 1.0.0: MIT\n",
+            "- axe-core AXE: MPL-2.0\n- left 1.0.0: MIT\n",
             "unknown notice left",
         ),
         (
             NOTICES,
             axe,
-            "* axe-core 4.14.1: MPL-2.0\n",
+            "* axe-core AXE: MPL-2.0\n",
             "unreadable notice bullet *",
         ),
         (
@@ -508,10 +508,19 @@ fn every_check_fails_on_a_broken_input() {
             "expected one Browser check section",
         ),
     ];
+    let lock = parse(&real()[LOCK]).unwrap();
+    let locked = |name: &str| {
+        let entry = lock.get("packages").and_then(|p| p.get(name));
+        entry.and_then(|e| e.text("version")).unwrap().to_string()
+    };
+    let pw = locked("node_modules/playwright");
+    let axe_version = locked("node_modules/axe-core");
+    let fill = |text: &str| text.replace("PW", &pw).replace("AXE", &axe_version);
     for (file, from, to, expected) in cases {
+        let (from, to) = (fill(from), fill(to));
         let mut input = real();
-        assert!(input[*file].contains(from), "{from}");
-        input[*file] = input[*file].replacen(from, to, 1);
+        assert!(input[*file].contains(&from), "{from}");
+        input[*file] = input[*file].replacen(&from, &to, 1);
         let found = problems(&input[0], &input[1], &input[2]);
         assert!(
             found.iter().any(|p| p.contains(expected)),
