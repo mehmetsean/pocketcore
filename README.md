@@ -1,5 +1,7 @@
 # pocketcore
 
+[![ci](https://github.com/mehmetsean/pocketcore/actions/workflows/ci.yml/badge.svg)](https://github.com/mehmetsean/pocketcore/actions/workflows/ci.yml)
+
 A from-scratch Game Boy and Game Boy Color emulator core in Rust, with a command line runner and a web demo.
 
 **Problem.** An emulator core has to match the timing of a 1989 handheld, and the usual proof, public test ROMs, cannot ship in the repo. The question was whether a core can keep M-cycle timing, stay readable and still be checked by anyone without ROMs.
